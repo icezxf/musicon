@@ -59,6 +59,26 @@ INGEST_TOKEN=xxx node scripts/migrate.mjs https://<你的域名>
    与 Go 版的差异只有三处：MD5 自己实现（Workers 没有）、封面不再实时缩放（直接用 R2 里预生成的 96/500）、
    Navidrome 的登录 token 落 D1（Go 版是进程内 map，Workers 每个 isolate 独立必须落库）。
 
+## 移动云盘（139）驱动
+
+`worker/src/drive139.ts` 从 `icezxf/rust-em-cf` 的 `src/drives/drive139.ts` 移植（那份来自 LitePan 的 139Cloud）：
+自造 `mcloud-sign` 签名、`qryRoutePolicy` 路由发现、`/file/list` 游标分页、`/file/getDownloadUrl` 取直链。
+`worker/src/storage.ts` 是对外的统一门面，浏览/播放/存储测试都走它，不再直接依赖 AList。
+
+配置（`storage_providers` JSON 里加一条）：
+
+```json
+{ "id": "d139-<账号名>", "type": "139", "name": "移动云盘 <账号名>",
+  "config": { "authorization": "<base64 授权串>" } }
+```
+
+注意：`static/index.html` 的设置页把类型写死成 `alist/115/quark/quark_tv`，
+所以 139 目前只能改 settings JSON 配（前端不改的前提下）。令牌过期前 5 分钟会自动用
+`aas.caiyun.feixin.10086.cn` 刷新并写回同一条配置。
+
+扫描器侧：非 AList 驱动由 Go 通过 `/admin/storage/{list,url}` 交给 Worker 执行，
+Go 只负责 Range 读文件头 + 解析标签，所以签名逻辑只有 TS 一份。
+
 ## GitHub Secrets
 
 | 名称 | 值 |

@@ -1,6 +1,8 @@
 import { clearArtistCache, createScanTask, saveArtist, setTaskProgress, setTaskStatus, songIndex, upsertSongs } from "./db";
 import { checkIngestToken } from "./auth";
 import { SCHEMA } from "./schema";
+import { Settings } from "./settings";
+import { storageFor } from "./storage";
 import type { Env } from "./types";
 import { fail, json, shortId } from "./util";
 
@@ -140,6 +142,37 @@ export async function handleAdmin(req: Request, env: Env, url: URL, p: string): 
   if (p === "/admin/sources" && req.method === "GET") {
     const { listSources } = await import("./db");
     return json({ sources: await listSources(env) });
+  }
+
+  // ---------- 扫描器专用：非 AList 的驱动（如移动云盘 139）由 Worker 代为访问 ----------
+  if (p === "/admin/providers" && req.method === "GET") {
+    const S = await Settings.load(env);
+    return json({
+      providers: S.providerList().map((x) => ({ id: x.id, type: x.type || "alist", name: x.name || x.id })),
+    });
+  }
+
+  if (p === "/admin/storage/list" && req.method === "GET") {
+    const S = await Settings.load(env);
+    const provider = url.searchParams.get("provider") || "alist-1";
+    const path = url.searchParams.get("path") || "/";
+    try {
+      return json({ entries: await storageFor(env, S, provider).list(path) });
+    } catch (e) {
+      return fail(502, String((e as Error)?.message ?? e));
+    }
+  }
+
+  if (p === "/admin/storage/url" && req.method === "GET") {
+    const S = await Settings.load(env);
+    const provider = url.searchParams.get("provider") || "alist-1";
+    const path = url.searchParams.get("path") || "";
+    if (!path) return fail(400, "path required");
+    try {
+      return json({ url: await storageFor(env, S, provider).url(path) });
+    } catch (e) {
+      return fail(502, String((e as Error)?.message ?? e));
+    }
   }
 
   if (p === "/admin/settings" && req.method === "GET") {

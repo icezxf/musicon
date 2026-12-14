@@ -17,6 +17,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"path"
 	"path/filepath"
@@ -42,6 +43,95 @@ var noTagFormats = map[string]bool{"WMA": true}
 
 var probeSizes = []int64{
 	1 << 20, 2 << 20, 4 << 20, 8 << 20, 16 << 20,
+}
+
+// ---------- 存储驱动抽象：AList 直连 / 非 AList（移动云盘 139 等）走 Worker 代理 ----------
+
+type storageEntry struct {
+	Name     string
+	IsDir    bool
+	Size     int64
+	Modified string
+}
+
+type lister interface {
+	List(path string) ([]storageEntry, error)
+	URL(path string) (string, error)
+}
+
+type alistLister struct{ c *alist.Client }
+
+func (l alistLister) List(p string) ([]storageEntry, error) {
+	es, err := l.c.ListAll(p)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]storageEntry, 0, len(es))
+	for _, e := range es {
+		out = append(out, storageEntry{Name: e.Name, IsDir: e.IsDir, Size: e.Size, Modified: e.Modified})
+	}
+	return out, nil
+}
+
+func (l alistLister) URL(p string) (string, error) { return l.c.GetRawURL(p) }
+
+type workerLister struct {
+	w        *worker
+	provider string
+}
+
+func (l workerLister) List(p string) ([]storageEntry, error) {
+	var out struct {
+		Entries []struct {
+			Name     string `json:"name"`
+			IsDir    bool   `json:"isDir"`
+			Size     int64  `json:"size"`
+			Modified string `json:"modified"`
+		} `json:"entries"`
+	}
+	q := "/admin/storage/list?provider=" + url.QueryEscape(l.provider) + "&path=" + url.QueryEscape(p)
+	if err := l.w.do("GET", q, nil, &out); err != nil {
+		return nil, err
+	}
+	res := make([]storageEntry, 0, len(out.Entries))
+	for _, e := range out.Entries {
+		res = append(res, storageEntry{Name: e.Name, IsDir: e.IsDir, Size: e.Size, Modified: e.Modified})
+	}
+	return res, nil
+}
+
+func (l workerLister) URL(p string) (string, error) {
+	var out struct {
+		URL string `json:"url"`
+	}
+	q := "/admin/storage/url?provider=" + url.QueryEscape(l.provider) + "&path=" + url.QueryEscape(p)
+	if err := l.w.do("GET", q, nil, &out); err != nil {
+		return "", err
+	}
+	if out.URL == "" {
+		return "", fmt.Errorf("worker 没返回直链")
+	}
+	return out.URL, nil
+}
+
+// readRange 对任意直链做 Range 读取（AList 与 139 的 CDN 都支持）
+func readRange(rawURL string, start, end int64) ([]byte, error) {
+	req, err := http.NewRequest("GET", rawURL, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Range", fmt.Sprintf("bytes=%d-%d", start, end))
+	req.Header.Set("User-Agent", "Mozilla/5.0")
+	client := &http.Client{Timeout: 120 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 && resp.StatusCode != 206 {
+		return nil, fmt.Errorf("http %d", resp.StatusCode)
+	}
+	return io.ReadAll(io.LimitReader(resp.Body, end-start+1+1024))
 }
 
 type config struct {
@@ -159,10 +249,19 @@ func main() {
 	}
 	log.Printf("[scan] 索引里已有 %d 首", len(idx))
 
+	kinds, err := w.providers()
+	if err != nil {
+		log.Printf("[scan] 读取驱动清单失败（全部按 alist 处理）: %v", err)
+		kinds = map[string]string{}
+	}
+	log.Printf("[scan] 驱动清单: %v", kinds)
+
 	s := &scanner{
 		cfg:      cfg,
 		w:        w,
 		settings: st,
+		kinds:    kinds,
+		storages: map[string]lister{},
 		index:    idx,
 		coverSet: map[string]bool{},
 		songs:    make([]song, 0, 64),
@@ -269,6 +368,23 @@ func (w *worker) do(method, p string, body any, out any) error {
 }
 
 func (w *worker) health() error { return w.do("GET", "/admin/health", nil, nil) }
+
+func (w *worker) providers() (map[string]string, error) {
+	var out struct {
+		Providers []struct {
+			ID   string `json:"id"`
+			Type string `json:"type"`
+		} `json:"providers"`
+	}
+	if err := w.do("GET", "/admin/providers", nil, &out); err != nil {
+		return nil, err
+	}
+	m := map[string]string{}
+	for _, p := range out.Providers {
+		m[p.ID] = p.Type
+	}
+	return m, nil
+}
 
 func (w *worker) settings() (map[string]string, error) {
 	var out struct {
@@ -393,6 +509,8 @@ type scanner struct {
 	cfg      config
 	w        *worker
 	settings map[string]string
+	kinds    map[string]string
+	storages map[string]lister
 	index    map[string]indexRow
 	coverSet map[string]bool
 
@@ -408,29 +526,55 @@ type scanner struct {
 
 func (s *scanner) walkAll(paths []pathCfg) {
 	for _, p := range paths {
-		client, err := s.alistClient(p.ProviderID)
+		st, err := s.storage(p.ProviderID)
 		if err != nil {
-			log.Printf("[scan] provider=%s 配置缺失: %v", p.ProviderID, err)
+			log.Printf("[scan] provider=%s 不可用: %v", p.ProviderID, err)
 			s.errs++
 			continue
 		}
-		s.walk(client, p.Path, p.ProviderID, 0)
+		log.Printf("[scan] provider=%s 驱动=%s", p.ProviderID, s.kindOf(p.ProviderID))
+		s.walk(st, p.Path, p.ProviderID, 0)
 	}
 }
 
-func (s *scanner) alistClient(providerID string) (*alist.Client, error) {
-	cfg, err := alistCfgFromSettings(s.settings, providerID)
-	if err != nil {
-		return nil, err
+// storage 按 provider 类型选驱动：AList 直连（Go 侧分页遍历），
+// 其它驱动（移动云盘 139 等）走 Worker 的 /admin/storage/*，因为签名逻辑只在 TS 里有一份。
+func (s *scanner) storage(providerID string) (lister, error) {
+	s.mu.Lock()
+	if l, ok := s.storages[providerID]; ok {
+		s.mu.Unlock()
+		return l, nil
 	}
-	return alist.NewStatic(cfg), nil
+	s.mu.Unlock()
+
+	var l lister
+	if s.kindOf(providerID) == "alist" {
+		cfg, err := alistCfgFromSettings(s.settings, providerID)
+		if err != nil {
+			return nil, err
+		}
+		l = alistLister{c: alist.NewStatic(cfg)}
+	} else {
+		l = workerLister{w: s.w, provider: providerID}
+	}
+	s.mu.Lock()
+	s.storages[providerID] = l
+	s.mu.Unlock()
+	return l, nil
 }
 
-func (s *scanner) walk(client *alist.Client, dir, providerID string, depth int) {
+func (s *scanner) kindOf(providerID string) string {
+	if k := s.kinds[providerID]; k != "" {
+		return k
+	}
+	return "alist"
+}
+
+func (s *scanner) walk(st lister, dir, providerID string, depth int) {
 	if depth > 16 {
 		return
 	}
-	entries, err := client.ListAll(dir)
+	entries, err := st.List(dir)
 	if err != nil {
 		log.Printf("[scan] 列目录失败 %s: %v", dir, err)
 		s.errs++
@@ -440,7 +584,7 @@ func (s *scanner) walk(client *alist.Client, dir, providerID string, depth int) 
 	for _, e := range entries {
 		full := path.Join(dir, e.Name)
 		if e.IsDir {
-			s.walk(client, full, providerID, depth+1)
+			s.walk(st, full, providerID, depth+1)
 			continue
 		}
 		ext := strings.ToLower(filepath.Ext(e.Name))
@@ -466,7 +610,7 @@ func (s *scanner) walk(client *alist.Client, dir, providerID string, depth int) 
 			}
 		}
 
-		sg, err := s.probe(client, full, providerID, "", fmtName, e.Size, e.Modified)
+		sg, err := s.probe(st, full, providerID, "", fmtName, e.Size, e.Modified)
 		if err != nil {
 			log.Printf("[scan] 解析失败 %s: %v", full, err)
 			s.mu.Lock()
@@ -500,7 +644,7 @@ func (s *scanner) walk(client *alist.Client, dir, providerID string, depth int) 
 	}
 }
 
-func (s *scanner) probe(client *alist.Client, fullPath, providerID, sourceID, fmtName string, fileSize int64, mtime string) (*song, error) {
+func (s *scanner) probe(st lister, fullPath, providerID, sourceID, fmtName string, fileSize int64, mtime string) (*song, error) {
 	filename := path.Base(fullPath)
 	sid := stableID(fullPath)
 
@@ -527,14 +671,14 @@ func (s *scanner) probe(client *alist.Client, fullPath, providerID, sourceID, fm
 		return &base, nil
 	}
 
-	rawURL, err := client.GetRawURL(fullPath)
+	rawURL, err := st.URL(fullPath)
 	if err != nil {
 		return nil, err
 	}
 
 	var info *meta.Info
 	for i, size := range probeSizes {
-		data, err := client.ReadRange(rawURL, 0, size-1)
+		data, err := readRange(rawURL, 0, size-1)
 		if err != nil {
 			return nil, err
 		}

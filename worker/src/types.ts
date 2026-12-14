@@ -61,10 +61,13 @@ export interface PlaylistRow {
 export interface AListProviderConfig {
   id: string;
   type: string;
+  name?: string;
   config: {
     base_url?: string;
     refresh_username?: string;
     refresh_password?: string;
     token?: string;
+    /** 移动云盘（139）的授权串：base64("pc:账号:token|...") */
+    authorization?: string;
   };
 }

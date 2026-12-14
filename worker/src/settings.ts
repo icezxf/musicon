@@ -108,6 +108,41 @@ export class Settings {
     await this.set(env, "storage_providers", JSON.stringify(list));
   }
 
+  // ---------- 存储提供者（alist / 139 / …） ----------
+
+  providerList(): AListProviderConfig[] {
+    return parseProviders(this.get("storage_providers"));
+  }
+
+  provider(id: string): AListProviderConfig | null {
+    const list = this.providerList();
+    if (!id) return list[0] ?? null;
+    return list.find((p) => p.id === id) ?? null;
+  }
+
+  providerConfig(id: string): Record<string, string> {
+    return (this.provider(id)?.config as Record<string, string>) || {};
+  }
+
+  /** 未知/老数据的 provider 一律按 alist 处理，保持兼容 */
+  providerType(id: string): string {
+    return this.provider(id)?.type || "alist";
+  }
+
+  async setProviderConfig(env: Env, id: string, patch: Record<string, string>): Promise<void> {
+    const list = this.providerList();
+    let hit = false;
+    for (const p of list) {
+      if (p.id === id) {
+        p.config = { ...(p.config || {}), ...patch } as AListProviderConfig["config"];
+        hit = true;
+        break;
+      }
+    }
+    if (!hit) return;
+    await this.set(env, "storage_providers", JSON.stringify(list));
+  }
+
   // ---------- 其它 ----------
 
   lastScanPath(): string {

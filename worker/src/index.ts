@@ -13,6 +13,7 @@ import { lxGetLyric, lxGetSongURL, lxSearch, lxSingerDetail, ncmClient } from ".
 import { handleNavidrome } from "./navidrome";
 import { handleSubsonic } from "./subsonic";
 import { Settings } from "./settings";
+import { storageFor } from "./storage";
 import type { Env, SongRow } from "./types";
 import { fail, fetchT, json, num, parseDur, shortId, strOf, truncate } from "./util";
 
@@ -382,9 +383,10 @@ async function handle(
     const path = url.searchParams.get("path") || "/";
     const pid = url.searchParams.get("provider_id") || url.searchParams.get("source") || "alist-1";
     try {
-      const entries = await alistClient(env, S, pid).list(path);
+      // 走统一存储门面：AList/OpenList 和移动云盘（139）共用同一个浏览接口
+      const entries = await storageFor(env, S, pid).list(path);
       const dirs = entries
-        .filter((e) => e.is_dir)
+        .filter((e) => e.isDir)
         .map((e) => ({ name: e.name, path: `${path.replace(/\/+$/, "")}/${e.name}` }))
         .sort((a, b) => a.name.localeCompare(b.name));
       return json({ path, dirs });
@@ -600,8 +602,10 @@ async function handle(
   if (p === "/api/settings/storage/test" && method === "POST") {
     const body = (await req.json().catch(() => ({}))) as { provider_id?: string };
     try {
-      const entries = await alistClient(env, S, body.provider_id || "alist-1").list("/");
-      return json({ ok: true, message: `AList 连通，根目录列出 ${entries.length} 项`, count: entries.length });
+      const pid = body.provider_id || "alist-1";
+      const entries = await storageFor(env, S, pid).list("/");
+      const kind = S.providerType(pid);
+      return json({ ok: true, message: `${kind} 连通，根目录列出 ${entries.length} 项`, count: entries.length });
     } catch (e) {
       return fail(400, { message: String((e as Error).message), hint: "检查 AList 地址和账号密码" });
     }
@@ -683,7 +687,7 @@ async function songStream(req: Request, env: Env, id: string): Promise<Response>
     }
     const S = await Settings.load(env);
     const pid = s.provider_id || "alist-1";
-    const url = await alistClient(env, S, pid).getRawURL(s.path);
+    const url = await storageFor(env, S, pid).url(s.path);
     return new Response(null, { status: 302, headers: { location: url, "cache-control": "no-store" } });
   } catch (e) {
     const msg = String((e as Error).message);
