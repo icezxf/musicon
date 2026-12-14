@@ -81,15 +81,14 @@ Go 只负责 Range 读文件头 + 解析标签，所以签名逻辑只有 TS 一
 
 ## 刮削（扫描器侧）
 
-`cmd/scanner` 的刮削顺序：
+`cmd/scanner` 直接调网易云公开 API（`/api/search/get`、`/api/song/detail`、
+`/api/song/lyric`），**不需要 ncm-server、不需要 lxserver、不需要 Worker 参与**。
+端点口径参考 [ncm-api-rs](https://github.com/SPlayer-Dev/ncm-api-rs)
+（NeteaseCloudMusicApi 的 Rust 1:1 移植），GitHub Actions 里 Go 直接发 HTTPS 请求。
 
-1. **本地标签优先**：文件里已有的字段永远不覆盖
-2. **NCM 优先**（`NCM_URL`，推荐 [ncm-api-rs](https://github.com/SPlayer-Dev/ncm-api-rs) 的 `ncm-server`，
-   与 Node 版 NeteaseCloudMusicApi 接口 1:1，默认监听 `0.0.0.0:3000`）：
-   `/cloudsearch` 搜候选 → `/song/detail` 取曲序/碟号 → `/album` 取发行年 → `/lyric` 取歌词
-3. **LX 兜底**（`LX_URL`）：只补标题/歌手/专辑/封面
-4. **置信度门槛**：标题归一化后完全相等 + 艺术家有交集 + 时长差 ≤3s，三条不过就不写
-   （宁缺毋滥，避免把「晴天 (Live)」写成录音室版）
+刮削只填空白字段、不覆盖本地标签；置信度门槛：标题归一化相等 + 艺术家有交集 +
+时长差 ≤3s，三条不过就放弃（宁缺毋滥，避免把「晴天 (Live)」写成录音室版）。
+测试过：假 AList + 真实网易云 → 命中翻唱版「晴天 → RyaVocal」，歌词 1471 字节入库。
 
 ## GitHub Secrets
 
@@ -97,8 +96,6 @@ Go 只负责 Range 读文件头 + 解析标签，所以签名逻辑只有 TS 一
 | --- | --- |
 | `MUSICON_URL` | `https://<worker 域名>` |
 | `INGEST_TOKEN` | 与 Worker 上的 secret 一致 |
-| `NCM_URL` | 可选（推荐），ncm-api-rs / NeteaseCloudMusicApi 服务地址 |
-| `LX_URL` | 可选，lxserver 地址（NCM 搜不到时兜底）|
 
 配了 `GH_TOKEN`（repo + workflow 权限）和 `GH_REPO`（`owner/repo`）之后，网页上点
 「扫描」会直接触发 Actions；否则只建任务，需要手动跑 workflow。

@@ -60,8 +60,6 @@ jobs:
         env:
           MUSICON_URL: ${{ secrets.MUSICON_URL }}
           INGEST_TOKEN: ${{ secrets.INGEST_TOKEN }}
-          NCM_URL: ${{ secrets.NCM_URL }}
-          LX_URL: ${{ secrets.LX_URL }}
           TASK_ID: ${{ inputs.task_id }}
           SCAN_PATH: ${{ inputs.path }}
           SCAN_SOURCE: ${{ inputs.source }}
