@@ -79,13 +79,26 @@ INGEST_TOKEN=xxx node scripts/migrate.mjs https://<你的域名>
 扫描器侧：非 AList 驱动由 Go 通过 `/admin/storage/{list,url}` 交给 Worker 执行，
 Go 只负责 Range 读文件头 + 解析标签，所以签名逻辑只有 TS 一份。
 
+## 刮削（扫描器侧）
+
+`cmd/scanner` 的刮削顺序：
+
+1. **本地标签优先**：文件里已有的字段永远不覆盖
+2. **NCM 优先**（`NCM_URL`，推荐 [ncm-api-rs](https://github.com/SPlayer-Dev/ncm-api-rs) 的 `ncm-server`，
+   与 Node 版 NeteaseCloudMusicApi 接口 1:1，默认监听 `0.0.0.0:3000`）：
+   `/cloudsearch` 搜候选 → `/song/detail` 取曲序/碟号 → `/album` 取发行年 → `/lyric` 取歌词
+3. **LX 兜底**（`LX_URL`）：只补标题/歌手/专辑/封面
+4. **置信度门槛**：标题归一化后完全相等 + 艺术家有交集 + 时长差 ≤3s，三条不过就不写
+   （宁缺毋滥，避免把「晴天 (Live)」写成录音室版）
+
 ## GitHub Secrets
 
 | 名称 | 值 |
 | --- | --- |
 | `MUSICON_URL` | `https://<worker 域名>` |
 | `INGEST_TOKEN` | 与 Worker 上的 secret 一致 |
-| `LX_URL` | 可选，lxserver 地址；不填就跳过刮削 |
+| `NCM_URL` | 可选（推荐），ncm-api-rs / NeteaseCloudMusicApi 服务地址 |
+| `LX_URL` | 可选，lxserver 地址（NCM 搜不到时兜底）|
 
 配了 `GH_TOKEN`（repo + workflow 权限）和 `GH_REPO`（`owner/repo`）之后，网页上点
 「扫描」会直接触发 Actions；否则只建任务，需要手动跑 workflow。

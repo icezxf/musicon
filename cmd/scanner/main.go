@@ -22,6 +22,7 @@ import (
 	"path"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -138,6 +139,7 @@ type config struct {
 	WorkerURL string
 	Token     string
 	LXURL     string
+	NCMURL    string
 
 	TaskID   string
 	Path     string
@@ -201,7 +203,8 @@ type sourceJSON struct {
 func main() {
 	cfg := loadConfig()
 	log.SetFlags(log.LstdFlags)
-	log.Printf("[scan] worker=%s full=%v dry=%v scrape=%v", cfg.WorkerURL, cfg.Full, cfg.Dry, cfg.Scrape)
+	log.Printf("[scan] worker=%s full=%v dry=%v scrape=%v ncm=%v lx=%v",
+		cfg.WorkerURL, cfg.Full, cfg.Dry, cfg.Scrape, cfg.NCMURL != "", cfg.LXURL != "")
 
 	w := newWorker(cfg.WorkerURL, cfg.Token)
 	if err := w.health(); err != nil {
@@ -284,6 +287,7 @@ func loadConfig() config {
 		WorkerURL:   strings.TrimRight(os.Getenv("MUSICON_URL"), "/"),
 		Token:       os.Getenv("INGEST_TOKEN"),
 		LXURL:       strings.TrimRight(os.Getenv("LX_URL"), "/"),
+		NCMURL:      strings.TrimRight(os.Getenv("NCM_URL"), "/"),
 		TaskID:      os.Getenv("TASK_ID"),
 		Path:        os.Getenv("SCAN_PATH"),
 		Source:      os.Getenv("SCAN_SOURCE"),
@@ -296,7 +300,8 @@ func loadConfig() config {
 
 	flag.StringVar(&c.WorkerURL, "worker", c.WorkerURL, "Worker 地址，如 https://musicon.example.com")
 	flag.StringVar(&c.Token, "token", c.Token, "INGEST_TOKEN")
-	flag.StringVar(&c.LXURL, "lx", c.LXURL, "lxserver 地址（可选，用于缺失元数据时的刮削）")
+	flag.StringVar(&c.LXURL, "lx", c.LXURL, "lxserver 地址（可选，刮削兜底）")
+	flag.StringVar(&c.NCMURL, "ncm", c.NCMURL, "NCM HTTP 服务地址（ncm-api-rs / NeteaseCloudMusicApi，刮削首选）")
 	flag.StringVar(&c.TaskID, "task", c.TaskID, "复用已有任务 ID（不传则新建）")
 	flag.StringVar(&c.Path, "path", c.Path, "只扫这条路径")
 	flag.StringVar(&c.Source, "source", c.Source, "provider_id，默认 alist-1")
@@ -742,12 +747,25 @@ func (s *scanner) probe(st lister, fullPath, providerID, sourceID, fmtName strin
 	return &out, nil
 }
 
-// maybeScrape 元数据缺失时调 lxserver 补全（这就是"刮削"）
+// maybeScrape 元数据缺失时补全（这就是"刮削"）：NCM 优先，LX 兜底。
+// 两者都必须过置信度门槛（标题归一化相等 + 艺术家有交集 + 时长差 ≤3s），宁缺毋滥。
 func (s *scanner) maybeScrape(sg *song) {
-	if !s.cfg.Scrape || s.cfg.LXURL == "" {
+	if !s.cfg.Scrape {
 		return
 	}
-	if sg.Artist != "" && sg.Album != "" && (sg.CoverPath != "" || sg.CoverArt != "") {
+	if sg.Artist != "" && sg.Album != "" && sg.Year > 0 && sg.TrackNumber > 0 &&
+		(sg.CoverPath != "" || sg.CoverArt != "") && sg.Lyrics != "" {
+		return
+	}
+	if s.cfg.NCMURL != "" && s.scrapeNCM(sg) {
+		s.mu.Lock()
+		s.scraped++
+		s.mu.Unlock()
+		log.Printf("[scrape] NCM %s -> artist=%q album=%q year=%d track=%d lyric=%v cover=%v",
+			sg.Title, sg.Artist, sg.Album, sg.Year, sg.TrackNumber, sg.Lyrics != "", sg.CoverArt != "")
+		return
+	}
+	if s.cfg.LXURL == "" {
 		return
 	}
 	kw := sg.Title
@@ -1076,4 +1094,291 @@ func urlQueryEscape(s string) string {
 		b.WriteString(fmt.Sprintf("%%%02X", r))
 	}
 	return b.String()
+}
+
+// ============ NCM（ncm-api-rs / NeteaseCloudMusicApi）刮削 ============
+
+type ncmCandidate struct {
+	ID     string
+	Name   string
+	Singer string
+	Album  string
+	Cover  string
+	AlbumID string
+	Dur    int
+	Track  int
+}
+
+type ncmInfo struct {
+	Artist  string
+	Album   string
+	Cover   string
+	Year    int
+	Track   int
+	Disc    int
+	Lyrics  string
+}
+
+func ncmGet(base, p string, params url.Values) (map[string]any, error) {
+	u := base + p
+	if len(params) > 0 {
+		u += "?" + params.Encode()
+	}
+	client := &http.Client{Timeout: 20 * time.Second}
+	req, err := http.NewRequest("GET", u, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", "musicon-scanner/1.0")
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode != 200 {
+		return nil, fmt.Errorf("ncm http %d: %s", resp.StatusCode, truncate(string(body), 200))
+	}
+	var out map[string]any
+	if err := json.Unmarshal(body, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// ncmNorm 归一化：全角转半角、去掉括号内容、标点与空白，便于跨源比对
+func ncmNorm(s string) string {
+	repl := strings.NewReplacer("（", "(", "）", ")", "【", "[", "】", "]", "　", " ")
+	s = repl.Replace(s)
+	if i := strings.Index(s, "("); i > 0 {
+		s = s[:i]
+	}
+	var b strings.Builder
+	for _, r := range strings.ToLower(s) {
+		switch {
+		case r >= 'a' && r <= 'z', r >= '0' && r <= '9':
+			b.WriteRune(r)
+		case r > 127:
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+func artistIntersect(local, remote string) bool {
+	if strings.TrimSpace(local) == "" || strings.TrimSpace(remote) == "" {
+		return false
+	}
+	split := func(v string) []string {
+		f := strings.FieldsFunc(v, func(r rune) bool {
+			return r == '/' || r == ',' || r == '&' || r == '、' || r == ';' || r == '；' || r == '，'
+		})
+		out := make([]string, 0, len(f))
+		for _, x := range f {
+			if n := ncmNorm(x); n != "" {
+				out = append(out, n)
+			}
+		}
+		return out
+	}
+	a, b := split(local), split(remote)
+	for _, x := range a {
+		for _, y := range b {
+			if x == y || strings.Contains(x, y) || strings.Contains(y, x) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func ncmSearch(base, keyword string) []ncmCandidate {
+	j, err := ncmGet(base, "/cloudsearch", url.Values{
+		"keywords": {keyword},
+		"type":     {"1"},
+		"limit":    {"5"},
+	})
+	if err != nil {
+		log.Printf("[scrape] NCM 搜索失败 %q: %v", keyword, err)
+		return nil
+	}
+	result, _ := j["result"].(map[string]any)
+	songs, _ := result["songs"].([]any)
+	out := make([]ncmCandidate, 0, len(songs))
+	for _, raw := range songs {
+		m, ok := raw.(map[string]any)
+		if !ok {
+			continue
+		}
+		c := ncmCandidate{
+			ID:   strField(m, "id"),
+			Name: strField(m, "name"),
+			Dur:  intField(m, "dt") / 1000,
+			Track: intField(m, "no"),
+		}
+		if ars, ok := m["ar"].([]any); ok {
+			var names []string
+			for _, a := range ars {
+				if am, ok := a.(map[string]any); ok {
+					names = append(names, strField(am, "name"))
+				}
+			}
+			c.Singer = strings.Join(names, "/")
+		}
+		if al, ok := m["al"].(map[string]any); ok {
+			c.Album = strField(al, "name")
+			c.Cover = strField(al, "picUrl")
+			c.AlbumID = strField(al, "id")
+		}
+		out = append(out, c)
+	}
+	return out
+}
+
+// ncmDetail 取歌曲详情 + 专辑（发行年/曲序）+ 歌词
+func ncmDetail(base string, c ncmCandidate) ncmInfo {
+	info := ncmInfo{Artist: c.Singer, Album: c.Album, Cover: c.Cover, Track: c.Track}
+
+	if j, err := ncmGet(base, "/song/detail", url.Values{"ids": {c.ID}}); err == nil {
+		songs, _ := j["songs"].([]any)
+		if len(songs) > 0 {
+			if m, ok := songs[0].(map[string]any); ok {
+				if v := intField(m, "no"); v > 0 {
+					info.Track = v
+				}
+				if v := intField(m, "cd"); v > 0 {
+					info.Disc = v
+				}
+				if al, ok := m["al"].(map[string]any); ok {
+					if a := strField(al, "name"); a != "" {
+						info.Album = a
+					}
+					if p := strField(al, "picUrl"); p != "" {
+						info.Cover = p
+					}
+					if c.AlbumID == "" {
+						c.AlbumID = strField(al, "id")
+					}
+				}
+			}
+		}
+	}
+
+	if c.AlbumID != "" {
+		if j, err := ncmGet(base, "/album", url.Values{"id": {c.AlbumID}}); err == nil {
+			if album, ok := j["album"].(map[string]any); ok {
+				info.Year = msToYear(intField(album, "publishTime"))
+				if s := strField(album, "name"); s != "" {
+					info.Album = s
+				}
+				if p := strField(album, "picUrl"); p != "" {
+					info.Cover = p
+				}
+			}
+		}
+	}
+
+	if j, err := ncmGet(base, "/lyric", url.Values{"id": {c.ID}}); err == nil {
+		if lrc, ok := j["lrc"].(map[string]any); ok {
+			info.Lyrics = strField(lrc, "lyric")
+		}
+		if info.Lyrics == "" {
+			info.Lyrics = strField(j, "lyric")
+		}
+	}
+	return info
+}
+
+func msToYear(ms int) int {
+	if ms <= 0 {
+		return 0
+	}
+	if ms > 1000000000000 { // 毫秒
+		return time.Unix(int64(ms)/1000, 0).In(time.FixedZone("CST", 8*3600)).Year()
+	}
+	if ms > 100000000 { // 秒
+		return time.Unix(int64(ms), 0).In(time.FixedZone("CST", 8*3600)).Year()
+	}
+	return 0
+}
+
+// scrapeNCM 命中一首就补全并返回 true；只填空字段，不覆盖已有标签
+func (s *scanner) scrapeNCM(sg *song) bool {
+	if sg.Title == "" {
+		return false
+	}
+	for _, c := range ncmSearch(s.cfg.NCMURL, sg.Title) {
+		if ncmNorm(c.Name) == "" || ncmNorm(c.Name) != ncmNorm(sg.Title) {
+			continue
+		}
+		// 本地有艺术家就必须有交集；本地没有就认标题+时长
+		if sg.Artist != "" && !artistIntersect(sg.Artist, c.Singer) {
+			continue
+		}
+		if sg.Dur > 0 && c.Dur > 0 && absInt(sg.Dur-c.Dur) > 3 {
+			continue
+		}
+
+		d := ncmDetail(s.cfg.NCMURL, c)
+		changed := false
+		if sg.Artist == "" && d.Artist != "" {
+			sg.Artist = d.Artist
+			changed = true
+		}
+		if sg.Album == "" && d.Album != "" {
+			sg.Album = d.Album
+			changed = true
+		}
+		if sg.AlbumArtist == "" && sg.Artist != "" {
+			sg.AlbumArtist = strings.Split(sg.Artist, "/")[0]
+			changed = true
+		}
+		if sg.Year == 0 && d.Year > 0 {
+			sg.Year = d.Year
+			changed = true
+		}
+		if sg.TrackNumber == 0 && d.Track > 0 {
+			sg.TrackNumber = d.Track
+			changed = true
+		}
+		if sg.DiscNumber == 0 && d.Disc > 0 {
+			sg.DiscNumber = d.Disc
+			changed = true
+		}
+		if sg.Lyrics == "" && d.Lyrics != "" {
+			sg.Lyrics = d.Lyrics
+			changed = true
+		}
+		if sg.CoverPath == "" && sg.CoverArt == "" && d.Cover != "" {
+			sg.CoverArt = d.Cover
+			changed = true
+		}
+		return changed
+	}
+	return false
+}
+
+func intField(m map[string]any, key string) int {
+	v, ok := m[key]
+	if !ok {
+		return 0
+	}
+	switch x := v.(type) {
+	case float64:
+		return int(x)
+	case string:
+		n, _ := strconv.Atoi(x)
+		return n
+	}
+	return 0
+}
+
+func absInt(v int) int {
+	if v < 0 {
+		return -v
+	}
+	return v
 }
