@@ -10,6 +10,8 @@ import {
 } from "./auth";
 import * as DB from "./db";
 import { lxGetLyric, lxGetSongURL, lxSearch, lxSingerDetail, ncmClient } from "./lx";
+import { handleNavidrome } from "./navidrome";
+import { handleSubsonic } from "./subsonic";
 import { Settings } from "./settings";
 import type { Env, SongRow } from "./types";
 import { fail, fetchT, json, num, parseDur, shortId, strOf, truncate } from "./util";
@@ -30,6 +32,12 @@ export default {
     }
   },
 };
+
+/** 便宜的路径预判：只有这些前缀才可能是 Navidrome 原生接口 */
+function isNavidromePath(p: string): boolean {
+  if (p === "/auth/login") return true;
+  return /^\/api\/(artist|album|song|playlist|star|unstar|cover|stream|keepalive)(\/|$)/.test(p);
+}
 
 function normPath(pathname: string): string {
   const p = pathname.replace(/\/+$/, "");
@@ -52,6 +60,20 @@ async function route(req: Request, env: Env, url: URL, p: string): Promise<Respo
 
   const admin = await handleAdmin(req, env, url, p);
   if (admin) return admin;
+
+  // Subsonic 协议（/rest/*）自己解析 u/p/t/s 鉴权，不能走网页 cookie 门禁
+  if (p === "/rest" || p.startsWith("/rest/")) {
+    const S = await Settings.load(env);
+    return await handleSubsonic(req, env, S, p);
+  }
+
+  // Navidrome 原生接口自带 token 鉴权，必须排在网页 cookie 门禁和静态兜底之前，
+  // 否则第三方客户端会一律 401 / 拿到 index.html。
+  if (isNavidromePath(p)) {
+    const S = await Settings.load(env);
+    const nd = await handleNavidrome(req, env, S, p);
+    if (nd) return nd;
+  }
 
   // 静态资源兜底：交给 Workers Assets，找不到再回 index.html（前端是单文件 SPA）
   if (!p.startsWith("/api")) {
@@ -533,18 +555,18 @@ async function handle(
       if (!paths.length) return fail(400, "该音源没有配置任何路径");
       const taskId = shortId("scan");
       const dispatched = await dispatchScan(env, { task_id: taskId, source_id: body.source_id });
-      if (!dispatched) return scanNotConfigured();
+      if (!dispatched.ok) return scanDispatchFailed(dispatched.message);
       await DB.createScanTask(env, taskId, paths[0].path, body.mode || "", paths[0].provider_id, body.source_id);
-      return json({ message: "扫描任务已创建", task_id: taskId, dispatched });
+      return json({ message: "扫描任务已创建", task_id: taskId, dispatched: true });
     }
     if (!body.path) return fail(400, "path 或 source_id 必填");
     const source = body.source || "alist-1";
     const taskId = shortId("scan");
     const dispatched = await dispatchScan(env, { task_id: taskId, path: body.path, source });
-    if (!dispatched) return scanNotConfigured();
+    if (!dispatched.ok) return scanDispatchFailed(dispatched.message);
     await S.set(env, "last_scan_path", body.path);
     await DB.createScanTask(env, taskId, body.path, body.mode || "", source, "");
-    return json({ message: "扫描任务已创建", task_id: taskId, dispatched });
+    return json({ message: "扫描任务已创建", task_id: taskId, dispatched: true });
   }
 
   // ---------- 设置 ----------
@@ -708,20 +730,28 @@ async function proxyImage(rawURL: string): Promise<Response> {
 // ==================== 扫描派发 ====================
 
 /**
- * 扫描实际跑在 GitHub Actions。没配 GH_TOKEN/GH_REPO 时不再留一个永远 running 的任务，
- * 直接把原因抛给前端（api() 会把 detail 文本当错误显示）。
+ * 扫描实际跑在 GitHub Actions。触发不成功就不留下永远 running 的任务，
+ * 把原因直接抛给前端（api() 会把 detail 文本当错误显示）。
  */
-function scanNotConfigured(): Response {
+function scanDispatchFailed(reason?: string): Response {
   return fail(
     400,
-    "扫描由 GitHub Actions 执行：请在 Worker 配置 GH_TOKEN（actions:write）和 GH_REPO，或到仓库手动运行 Scan Music Library workflow",
+    `扫描由 GitHub Actions 执行，这次没能触发：${reason || "未知原因"}。可以到仓库手动运行 Scan Music Library workflow。`,
   );
 }
 
 
 /** 有 GH_TOKEN 时直接触发 Actions；没配就只建任务（前端照常轮询） */
-async function dispatchScan(env: Env, inputs: Record<string, string>): Promise<boolean> {
-  if (!env.GH_TOKEN || !env.GH_REPO) return false;
+interface DispatchResult {
+  ok: boolean;
+  /** 给前端看的失败原因（api() 会把 detail 当错误文本显示） */
+  message?: string;
+}
+
+async function dispatchScan(env: Env, inputs: Record<string, string>): Promise<DispatchResult> {
+  if (!env.GH_TOKEN || !env.GH_REPO) {
+    return { ok: false, message: "未配置 GH_TOKEN / GH_REPO，无法触发 GitHub Actions" };
+  }
   const wf = env.GH_WORKFLOW || "scan.yml";
   const ref = env.GH_REF || "cc";
   try {
@@ -739,9 +769,17 @@ async function dispatchScan(env: Env, inputs: Record<string, string>): Promise<b
       },
       15000,
     );
-    return resp.status === 204 || resp.ok;
-  } catch {
-    return false;
+    if (resp.status === 204 || resp.ok) return { ok: true };
+    const body = await resp.text().catch(() => "");
+    if (resp.status === 404) {
+      return {
+        ok: false,
+        message: `GitHub 返回 404：${env.GH_WORKFLOW || "scan.yml"} 还没在默认分支注册，先把分支合并到 ${env.GH_REF || "cc"}`,
+      };
+    }
+    return { ok: false, message: `GitHub ${resp.status}: ${body.slice(0, 200)}` };
+  } catch (e) {
+    return { ok: false, message: `调用 GitHub 失败: ${String((e as Error)?.message ?? e)}` };
   }
 }
 

@@ -54,7 +54,10 @@ INGEST_TOKEN=xxx node scripts/migrate.mjs https://<你的域名>
    Worker 只做对象读取（零 CPU）。
 4. **封面地址**：`cover_path` 存 `covers/<sha1>.jpg`，前端 `split('/').pop()` 仍能取到
    文件名，因此 `/api/covers/thumb/96/<file>` 契约不变。
-5. **未实现**：Subsonic / Navidrome 原生接口（2200+816 行），前端不用；需要再接外部播放器时补。
+5. **Subsonic / Navidrome 原生接口已移植**：`worker/src/subsonic.ts`（`/rest/*`，JSON+XML 双格式，
+   token/`enc:`/明文三种密码方式）和 `worker/src/navidrome.ts`（`/auth/login` + `/api/*` 那套原生 JSON）。
+   与 Go 版的差异只有三处：MD5 自己实现（Workers 没有）、封面不再实时缩放（直接用 R2 里预生成的 96/500）、
+   Navidrome 的登录 token 落 D1（Go 版是进程内 map，Workers 每个 isolate 独立必须落库）。
 
 ## GitHub Secrets
 

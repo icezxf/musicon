@@ -4,6 +4,21 @@ import { SCHEMA } from "./schema";
 import type { Env } from "./types";
 import { fail, json, shortId } from "./util";
 
+/** 按顶层分号拆分 DDL，并去掉整行注释 */
+function splitStatements(sql: string): string[] {
+  const cleaned = sql
+    .split("\n")
+    .filter((line) => !line.trim().startsWith("--"))
+    .join("\n");
+  return cleaned
+    .split(";")
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0);
+}
+
+// 只在老库上需要（新库 schema.ts 里已经建好）
+const ALTERS = ["ALTER TABLE songs ADD COLUMN starred INTEGER NOT NULL DEFAULT 0"];
+
 const COVER_KEY_RE = /^(\d{1,4}\/)?[A-Za-z0-9._-]+\.(jpg|jpeg|png|gif|webp)$/;
 
 /**
@@ -20,9 +35,28 @@ export async function handleAdmin(req: Request, env: Env, url: URL, p: string): 
     return fail(401, "Unauthorized");
   }
 
-  // 建表（幂等）
+  // 建表（幂等）。D1 没有 ADD COLUMN IF NOT EXISTS，老库补列要单独跑并吞掉"重复列"错误
   if (p === "/admin/migrate" && req.method === "POST") {
-    await env.DB.exec(SCHEMA);
+    try {
+      // 注意：D1 的 exec() 是按行切分语句的，多行 CREATE TABLE 会被截断，
+      // 所以这里自己按分号拆开，逐条 prepare().run()。
+      for (const stmt of splitStatements(SCHEMA)) {
+        await env.DB.prepare(stmt).run();
+      }
+    } catch (e) {
+      // 建表失败时把真实原因带出去，方便定位是哪条 DDL
+      return fail(500, { stage: "schema", message: String((e as Error)?.message ?? e) });
+    }
+    for (const alter of ALTERS) {
+      try {
+        await env.DB.prepare(alter).run();
+      } catch (e) {
+        const msg = String((e as Error)?.message ?? e);
+        if (!msg.includes("duplicate column")) {
+          return fail(500, { stage: "alter", statement: alter, message: msg });
+        }
+      }
+    }
     return json({ ok: true, migrated: true });
   }
 

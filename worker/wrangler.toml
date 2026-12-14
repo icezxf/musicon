@@ -27,6 +27,7 @@ bucket_name = "musicon-covers"
 [vars]
 # 首次启动创建的管理员账号；WEB_PASS 建议用 `wrangler secret put WEB_PASS` 覆盖
 WEB_USER = "admin"
+GH_REPO = "icezxf/musicon"
 GH_WORKFLOW = "scan.yml"
 GH_REF = "cc"
 

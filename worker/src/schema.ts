@@ -30,6 +30,7 @@ CREATE TABLE IF NOT EXISTS songs (
   isrc TEXT NOT NULL DEFAULT '',
   bpm INTEGER NOT NULL DEFAULT 0,
   source_id TEXT NOT NULL DEFAULT '',
+  starred INTEGER NOT NULL DEFAULT 0,
   mtime TEXT NOT NULL DEFAULT '',
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
@@ -131,5 +132,21 @@ CREATE TABLE IF NOT EXISTS user_sources (
   username TEXT NOT NULL,
   source_id TEXT NOT NULL,
   PRIMARY KEY (username, source_id)
+);
+
+-- Subsonic/Navidrome：专辑与歌手的收藏（歌曲收藏走 songs.starred）
+CREATE TABLE IF NOT EXISTS user_favorites (
+  username TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  item_id TEXT NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (username, kind, item_id)
+);
+
+-- Navidrome 原生接口的登录 token（Workers 无进程内状态，必须落库）
+CREATE TABLE IF NOT EXISTS nd_sessions (
+  token TEXT PRIMARY KEY,
+  username TEXT NOT NULL,
+  expires_at TEXT NOT NULL
 );
 `;
