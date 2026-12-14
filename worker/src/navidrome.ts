@@ -17,6 +17,7 @@
  */
 import { defaultCover } from "./covers";
 import { alistClient } from "./alist";
+import { storageFor } from "./storage";
 import {
   addSongsToPlaylist,
   createPlaylist,
@@ -446,7 +447,8 @@ async function handleStream(env: Env, S: Settings, url: URL, sub: string): Promi
   const providerID = song.provider_id || "alist-1";
   let raw = "";
   try {
-    raw = await alistClient(env, S, providerID).getRawURL(song.path);
+    // 走统一存储门面：AList / 移动云盘 139 都能播放
+    raw = await storageFor(env, S, providerID).url(song.path);
   } catch (e) {
     console.error("[navidrome] stream error", e);
     return text("stream error", 500);

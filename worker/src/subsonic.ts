@@ -12,6 +12,7 @@
  */
 
 import { alistClient } from "./alist";
+import { storageFor } from "./storage";
 import * as DB from "./db";
 import { lxGetSongURL, lxSingerDetail, ncmClient } from "./lx";
 import type { Settings } from "./settings";
@@ -1129,7 +1130,8 @@ async function stream(ctx: Ctx, user: string): Promise<Response> {
   }
 
   try {
-    const u = await alistClient(ctx.env, ctx.S, s.provider_id || "alist-1").getRawURL(s.path);
+    // 走统一存储门面：AList / 移动云盘 139 等驱动都能播放
+    const u = await storageFor(ctx.env, ctx.S, s.provider_id || "alist-1").url(s.path);
     return redirect(u, "no-store");
   } catch (e) {
     return writeErr(ctx, 0, String((e as Error).message));
