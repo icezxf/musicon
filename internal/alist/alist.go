@@ -56,7 +56,17 @@ func (m *Manager) Refresh() {
 type Client struct {
 	Settings   *settings.Manager
 	ProviderID string
+	static     *settings.AListConfig
 	http       *http.Client
+}
+
+// NewStatic 用显式配置构造客户端（供 GitHub Actions 扫描器使用，不依赖数据库）
+func NewStatic(cfg settings.AListConfig) *Client {
+	return &Client{
+		static:     &cfg,
+		ProviderID: "static",
+		http:       &http.Client{Timeout: 30 * time.Second},
+	}
 }
 
 // 兼容旧代码：New 返回默认 client（等价于 Manager.Get("default")）
@@ -69,6 +79,9 @@ func New(s *settings.Manager) *Client {
 }
 
 func (c *Client) cfg() *settings.AListConfig {
+	if c.static != nil {
+		return c.static
+	}
 	return c.Settings.GetAListByID(c.ProviderID)
 }
 
@@ -77,6 +90,10 @@ func (c *Client) base() string {
 }
 
 func (c *Client) saveToken(tok string) {
+	if c.static != nil {
+		c.static.Token = tok
+		return
+	}
 	if c.ProviderID == "" || c.ProviderID == "default" {
 		c.Settings.Set("alist_token", tok)
 		return
@@ -141,7 +158,11 @@ type FileEntry struct {
 // ---------- List ----------
 
 func (c *Client) doList(path, token string) ([]FileEntry, error) {
-	body := map[string]any{"path": path, "page": 1, "per_page": 1000, "refresh": false}
+	return c.doListPage(path, token, 1, 1000)
+}
+
+func (c *Client) doListPage(path, token string, page, perPage int) ([]FileEntry, error) {
+	body := map[string]any{"path": path, "page": page, "per_page": perPage, "refresh": false}
 	buf, _ := json.Marshal(body)
 	req, _ := http.NewRequest("POST", c.base()+"/api/fs/list", bytes.NewReader(buf))
 	req.Header.Set("Content-Type", "application/json")
@@ -167,6 +188,42 @@ func (c *Client) doList(path, token string) ([]FileEntry, error) {
 		return nil, fmt.Errorf("alist %d: %s", out.Code, out.Msg)
 	}
 	return out.Data.Content, nil
+}
+
+// ListAll 分页拉全目录（扫描器用：目录条目超过一页时 List 会截断）
+func (c *Client) ListAll(path string) ([]FileEntry, error) {
+	const perPage = 2000
+	out := make([]FileEntry, 0, 64)
+	for page := 1; page <= 100; page++ {
+		entries, err := c.listPage(path, page, perPage)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, entries...)
+		if len(entries) < perPage {
+			break
+		}
+	}
+	return out, nil
+}
+
+func (c *Client) listPage(path string, page, perPage int) ([]FileEntry, error) {
+	tok, err := c.ensureToken()
+	if err != nil {
+		return nil, err
+	}
+	entries, err := c.doListPage(path, tok, page, perPage)
+	if err == nil {
+		return entries, nil
+	}
+	if !isAuthError(err) {
+		return nil, err
+	}
+	tok2, err2 := c.forceRelogin()
+	if err2 != nil {
+		return nil, fmt.Errorf("alist relogin failed: %w (original: %v)", err2, err)
+	}
+	return c.doListPage(path, tok2, page, perPage)
 }
 
 func (c *Client) List(path string) ([]FileEntry, error) {

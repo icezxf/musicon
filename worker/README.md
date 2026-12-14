@@ -1,0 +1,68 @@
+# MusicOn on Cloudflare Workers
+
+前端（`static/index.html`）**一个字没改**，后端从 Go 换成 Worker，扫描+刮削搬到 GitHub Actions。
+
+```
+浏览器 ──> Worker (TS) ──> D1        歌曲/歌单/用户/任务/设置
+                    └───> R2        封面原图 + 96/500 缩略图
+                    └───> 302 跳转  网盘 raw_url（音频不经过 Worker，不花流量费）
+
+GitHub Actions ──> AList/OpenList 遍历 + Range 读文件头 + 解析标签
+              ──> Worker /admin/ingest  （批量写 D1）
+              ──> R2  /admin/cover/*    （封面 + 缩略图）
+              ──> Worker /admin/tasks/* （回写扫描进度）
+```
+
+## 目录
+
+| 路径 | 说明 |
+| --- | --- |
+| `worker/src/index.ts` | 路由 + 所有 `/api/*` 处理器（对齐 Go 版语义） |
+| `worker/src/db.ts` | D1 查询层（移植自 `internal/db/queries.go`） |
+| `worker/src/admin.ts` | 只给 Actions 用的 `/admin/*`（Bearer `INGEST_TOKEN`） |
+| `worker/src/alist.ts` `lx.ts` | 网盘 / lxserver / NCM 的 HTTP 客户端（薄代理） |
+| `worker/src/schema.ts` | 建表语句，`POST /admin/migrate` 幂等执行 |
+| `cmd/scanner/main.go` | Actions 里跑的扫描器（复用 `internal/meta` + `internal/alist`） |
+| `.github/workflows/scan.yml` | 手动/定时触发扫描 |
+
+## 部署
+
+```bash
+cd worker
+npm i
+npx wrangler d1 create musicon          # 把 database_id 填进 wrangler.toml
+npx wrangler r2 bucket create musicon-covers
+npx wrangler secret put INGEST_TOKEN    # Actions 回写密钥
+npx wrangler secret put WEB_PASS        # 管理员密码
+npm run deploy
+```
+
+首次部署后建表：
+
+```bash
+INGEST_TOKEN=xxx node scripts/migrate.mjs https://<你的域名>
+```
+
+## 运行时行为差异（有意为之）
+
+1. **没有常驻协程**：Go 版 `go h.Scan.Run()` 改成——`POST /api/scan` 建任务 + 调 GitHub
+   `workflow_dispatch`（配了 `GH_TOKEN`/`GH_REPO` 才会触发），扫描器再回写进度，
+   前端照旧轮询 `/api/tasks`。
+2. **列表不返回歌词**：`GET /api/songs` 里 `lyrics` 恒为 `""`，前端只用
+   `/api/songs/{id}/lyric`，这样可以少读很多 D1 行、少传几百 KB。
+3. **缩略图不现算**：Go 版用 `imaging` 现缩；这里由扫描器上传 96/500 两档到 R2，
+   Worker 只做对象读取（零 CPU）。
+4. **封面地址**：`cover_path` 存 `covers/<sha1>.jpg`，前端 `split('/').pop()` 仍能取到
+   文件名，因此 `/api/covers/thumb/96/<file>` 契约不变。
+5. **未实现**：Subsonic / Navidrome 原生接口（2200+816 行），前端不用；需要再接外部播放器时补。
+
+## GitHub Secrets
+
+| 名称 | 值 |
+| --- | --- |
+| `MUSICON_URL` | `https://<worker 域名>` |
+| `INGEST_TOKEN` | 与 Worker 上的 secret 一致 |
+| `LX_URL` | 可选，lxserver 地址；不填就跳过刮削 |
+
+配了 `GH_TOKEN`（repo + workflow 权限）和 `GH_REPO`（`owner/repo`）之后，网页上点
+「扫描」会直接触发 Actions；否则只建任务，需要手动跑 workflow。

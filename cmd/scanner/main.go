@@ -1,0 +1,935 @@
+// 扫描器：在 GitHub Actions 里跑，负责"重活"——
+// 遍历网盘音乐库 → Range 读文件头 → 解析标签/封面/歌词 → 可选刮削 → 回写 Worker(D1/R2)。
+//
+// 之所以放 Actions 而不是 Worker：解析标签要读 1~16MB、还要缩放图片，
+// 这些在 Workers 里会撞 CPU 时间上限，而 Worker 只负责查询和 302 跳转。
+package main
+
+import (
+	"bytes"
+	"crypto/sha1"
+	"encoding/hex"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"image"
+	"image/jpeg"
+	"io"
+	"log"
+	"net/http"
+	"os"
+	"path"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/disintegration/imaging"
+
+	"github.com/icezxf/musicon-go/internal/alist"
+	"github.com/icezxf/musicon-go/internal/meta"
+	"github.com/icezxf/musicon-go/internal/settings"
+)
+
+var audioExts = map[string]string{
+	".mp3": "MP3", ".flac": "FLAC", ".m4a": "M4A", ".aac": "AAC",
+	".ogg": "OGG", ".opus": "OPUS", ".wav": "WAV",
+	".wma": "WMA", ".asf": "WMA",
+}
+
+var noTagFormats = map[string]bool{"WMA": true}
+
+var probeSizes = []int64{
+	1 << 20, 2 << 20, 4 << 20, 8 << 20, 16 << 20,
+}
+
+type config struct {
+	WorkerURL string
+	Token     string
+	LXURL     string
+
+	TaskID   string
+	Path     string
+	Source   string
+	SourceID string
+
+	Full        bool
+	Dry         bool
+	Scrape      bool
+	MaxFiles    int
+	Concurrency int
+	Batch       int
+}
+
+type song struct {
+	ID          string `json:"id"`
+	Title       string `json:"title"`
+	Artist      string `json:"artist"`
+	Album       string `json:"album"`
+	AlbumArtist string `json:"album_artist"`
+	Genre       string `json:"genre"`
+	Fmt         string `json:"fmt"`
+	Dur         int    `json:"dur"`
+	Path        string `json:"path"`
+	ProviderID  string `json:"provider_id"`
+	CoverPath   string `json:"cover_path"`
+	CoverArt    string `json:"cover_art"`
+	Lyrics      string `json:"lyrics"`
+	TrackNumber int    `json:"track_number"`
+	DiscNumber  int    `json:"disc_number"`
+	Year        int    `json:"year"`
+	Composer    string `json:"composer"`
+	Bitrate     int    `json:"bitrate"`
+	SampleRate  int    `json:"sample_rate"`
+	Channels    int    `json:"channels"`
+	FileSize    int64  `json:"file_size"`
+	ISRC        string `json:"isrc"`
+	BPM         int    `json:"bpm"`
+	SourceID    string `json:"source_id"`
+	Mtime       string `json:"mtime"`
+}
+
+type indexRow struct {
+	ID       string `json:"id"`
+	Path     string `json:"path"`
+	FileSize int64  `json:"file_size"`
+	Mtime    string `json:"mtime"`
+}
+
+type pathCfg struct {
+	ProviderID string `json:"provider_id"`
+	Path       string `json:"path"`
+}
+
+type sourceJSON struct {
+	ID    string    `json:"id"`
+	Name  string    `json:"name"`
+	Paths []pathCfg `json:"paths"`
+}
+
+func main() {
+	cfg := loadConfig()
+	log.SetFlags(log.LstdFlags)
+	log.Printf("[scan] worker=%s full=%v dry=%v scrape=%v", cfg.WorkerURL, cfg.Full, cfg.Dry, cfg.Scrape)
+
+	w := newWorker(cfg.WorkerURL, cfg.Token)
+	if err := w.health(); err != nil {
+		log.Fatalf("[scan] 连不上 Worker /admin/health: %v", err)
+	}
+
+	taskID := cfg.TaskID
+	if taskID == "" {
+		id, err := w.createTask(cfg.Path, "full", cfg.Source, cfg.SourceID)
+		if err != nil {
+			log.Fatalf("[scan] 创建任务失败: %v", err)
+		}
+		taskID = id
+	}
+	log.Printf("[scan] task=%s", taskID)
+
+	paths, err := resolvePaths(cfg, w)
+	if err != nil {
+		w.taskStatus(taskID, "failed", 0)
+		log.Fatalf("[scan] 解析扫描路径失败: %v", err)
+	}
+	if len(paths) == 0 {
+		log.Printf("[scan] 没有配置任何音源路径，什么也不做")
+		w.taskStatus(taskID, "done", 0)
+		return
+	}
+	for _, p := range paths {
+		log.Printf("[scan] 路径 provider=%s path=%s", p.ProviderID, p.Path)
+	}
+	cfg.TaskID = taskID
+
+	st, err := w.settings()
+	if err != nil {
+		w.taskStatus(taskID, "failed", 0)
+		log.Fatalf("[scan] 读取设置失败: %v", err)
+	}
+
+	idxRows, err := w.index()
+	if err != nil {
+		log.Printf("[scan] 读取索引失败（按全量扫）: %v", err)
+	}
+	idx := make(map[string]indexRow, len(idxRows))
+	for _, r := range idxRows {
+		idx[r.Path] = r
+	}
+	log.Printf("[scan] 索引里已有 %d 首", len(idx))
+
+	s := &scanner{
+		cfg:      cfg,
+		w:        w,
+		settings: st,
+		index:    idx,
+		coverSet: map[string]bool{},
+		songs:    make([]song, 0, 64),
+	}
+	s.walkAll(paths)
+
+	s.flush()
+	status := "done"
+	if s.errs > 0 && s.processed == 0 {
+		status = "failed"
+	}
+	w.taskProgress(taskID, s.total, s.processed)
+	w.taskStatus(taskID, status, s.upserted)
+	log.Printf("[scan] 结束 status=%s total=%d processed=%d upserted=%d skipped=%d errors=%d scraped=%d",
+		status, s.total, s.processed, s.upserted, s.skipped, s.errs, s.scraped)
+}
+
+func loadConfig() config {
+	c := config{
+		WorkerURL:   strings.TrimRight(os.Getenv("MUSICON_URL"), "/"),
+		Token:       os.Getenv("INGEST_TOKEN"),
+		LXURL:       strings.TrimRight(os.Getenv("LX_URL"), "/"),
+		TaskID:      os.Getenv("TASK_ID"),
+		Path:        os.Getenv("SCAN_PATH"),
+		Source:      os.Getenv("SCAN_SOURCE"),
+		SourceID:    os.Getenv("SCAN_SOURCE_ID"),
+		Full:        os.Getenv("FULL") == "true" || os.Getenv("FULL") == "1",
+		Scrape:      os.Getenv("SCRAPE") != "false",
+		Concurrency: 4,
+		Batch:       50,
+	}
+
+	flag.StringVar(&c.WorkerURL, "worker", c.WorkerURL, "Worker 地址，如 https://musicon.example.com")
+	flag.StringVar(&c.Token, "token", c.Token, "INGEST_TOKEN")
+	flag.StringVar(&c.LXURL, "lx", c.LXURL, "lxserver 地址（可选，用于缺失元数据时的刮削）")
+	flag.StringVar(&c.TaskID, "task", c.TaskID, "复用已有任务 ID（不传则新建）")
+	flag.StringVar(&c.Path, "path", c.Path, "只扫这条路径")
+	flag.StringVar(&c.Source, "source", c.Source, "provider_id，默认 alist-1")
+	flag.StringVar(&c.SourceID, "source-id", c.SourceID, "按音源 ID 扫（会扫该音源下所有路径）")
+	flag.BoolVar(&c.Full, "full", c.Full, "忽略增量索引，全部重读")
+	flag.BoolVar(&c.Dry, "dry", c.Dry, "只统计，不写库不上传封面")
+	flag.BoolVar(&c.Scrape, "scrape", c.Scrape, "缺失元数据时调 lxserver 刮削")
+	flag.IntVar(&c.MaxFiles, "max", c.MaxFiles, "最多处理多少个文件（调试用，0=不限）")
+	flag.IntVar(&c.Concurrency, "concurrency", c.Concurrency, "并发读书文件数")
+	flag.Parse()
+
+	if c.Source == "" {
+		c.Source = "alist-1"
+	}
+	if c.WorkerURL == "" || c.Token == "" {
+		log.Fatal("需要 MUSICON_URL 和 INGEST_TOKEN")
+	}
+	return c
+}
+
+// ============ Worker HTTP 客户端 ============
+
+type worker struct {
+	base  string
+	token string
+	c     *http.Client
+}
+
+func newWorker(base, token string) *worker {
+	return &worker{base: base, token: token, c: &http.Client{Timeout: 120 * time.Second}}
+}
+
+func (w *worker) do(method, p string, body any, out any) error {
+	var buf io.Reader
+	if body != nil {
+		b, err := json.Marshal(body)
+		if err != nil {
+			return err
+		}
+		buf = bytes.NewReader(b)
+	}
+	req, err := http.NewRequest(method, w.base+p, buf)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+w.token)
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	req.Header.Set("User-Agent", "musicon-scanner/1.0")
+	resp, err := w.c.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 64<<20))
+	if err != nil {
+		return err
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return fmt.Errorf("%s %s -> %d: %s", method, p, resp.StatusCode, truncate(string(data), 300))
+	}
+	if out != nil {
+		if err := json.Unmarshal(data, out); err != nil {
+			return fmt.Errorf("解析 %s 响应失败: %w (%s)", p, err, truncate(string(data), 200))
+		}
+	}
+	return nil
+}
+
+func (w *worker) health() error { return w.do("GET", "/admin/health", nil, nil) }
+
+func (w *worker) settings() (map[string]string, error) {
+	var out struct {
+		Settings map[string]string `json:"settings"`
+	}
+	if err := w.do("GET", "/admin/settings", nil, &out); err != nil {
+		return nil, err
+	}
+	return out.Settings, nil
+}
+
+func (w *worker) index() ([]indexRow, error) {
+	var out struct {
+		Songs []indexRow `json:"songs"`
+	}
+	if err := w.do("GET", "/admin/index", nil, &out); err != nil {
+		return nil, err
+	}
+	return out.Songs, nil
+}
+
+func (w *worker) sources() ([]sourceJSON, error) {
+	var out struct {
+		Sources []sourceJSON `json:"sources"`
+	}
+	if err := w.do("GET", "/admin/sources", nil, &out); err != nil {
+		return nil, err
+	}
+	return out.Sources, nil
+}
+
+func (w *worker) createTask(p, mode, source, sourceID string) (string, error) {
+	var out struct {
+		TaskID string `json:"task_id"`
+	}
+	err := w.do("POST", "/admin/tasks", map[string]string{
+		"path": p, "mode": mode, "source": source, "source_id": sourceID,
+	}, &out)
+	return out.TaskID, err
+}
+
+func (w *worker) taskProgress(id string, total, processed int) {
+	err := w.do("PATCH", "/admin/tasks/"+id, map[string]int{
+		"total": total, "processed": processed,
+	}, nil)
+	if err != nil {
+		log.Printf("[scan] 回写进度失败: %v", err)
+	}
+}
+
+func (w *worker) taskStatus(id, status string, count int) {
+	err := w.do("PATCH", "/admin/tasks/"+id, map[string]any{
+		"status": status, "count": count,
+	}, nil)
+	if err != nil {
+		log.Printf("[scan] 回写状态失败: %v", err)
+	}
+}
+
+func (w *worker) ingest(songs []song) error {
+	return w.do("POST", "/admin/ingest", map[string]any{"songs": songs}, nil)
+}
+
+func (w *worker) putCover(key, mime string, data []byte) error {
+	req, err := http.NewRequest("PUT", w.base+"/admin/cover/"+key, bytes.NewReader(data))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+w.token)
+	req.Header.Set("Content-Type", mime)
+	req.Header.Set("User-Agent", "musicon-scanner/1.0")
+	resp, err := w.c.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		return fmt.Errorf("上传封面 %s -> %d: %s", key, resp.StatusCode, truncate(string(b), 200))
+	}
+	return nil
+}
+
+// ============ 路径解析 ============
+
+func resolvePaths(cfg config, w *worker) ([]pathCfg, error) {
+	if cfg.SourceID != "" {
+		srcs, err := w.sources()
+		if err != nil {
+			return nil, err
+		}
+		for _, s := range srcs {
+			if s.ID == cfg.SourceID {
+				return s.Paths, nil
+			}
+		}
+		return nil, fmt.Errorf("音源 %s 不存在", cfg.SourceID)
+	}
+	if cfg.Path != "" {
+		return []pathCfg{{ProviderID: cfg.Source, Path: cfg.Path}}, nil
+	}
+	// 没指定就扫全部音源
+	srcs, err := w.sources()
+	if err != nil {
+		return nil, err
+	}
+	var out []pathCfg
+	for _, s := range srcs {
+		for _, p := range s.Paths {
+			if p.ProviderID == "" || p.Path == "" {
+				continue
+			}
+			out = append(out, p)
+		}
+	}
+	return out, nil
+}
+
+// ============ 扫描 ============
+
+type scanner struct {
+	cfg      config
+	w        *worker
+	settings map[string]string
+	index    map[string]indexRow
+	coverSet map[string]bool
+
+	mu       sync.Mutex
+	songs    []song
+	total    int
+	processed int
+	upserted int
+	skipped  int
+	errs     int
+	scraped  int
+}
+
+func (s *scanner) walkAll(paths []pathCfg) {
+	for _, p := range paths {
+		client, err := s.alistClient(p.ProviderID)
+		if err != nil {
+			log.Printf("[scan] provider=%s 配置缺失: %v", p.ProviderID, err)
+			s.errs++
+			continue
+		}
+		s.walk(client, p.Path, p.ProviderID, 0)
+	}
+}
+
+func (s *scanner) alistClient(providerID string) (*alist.Client, error) {
+	cfg, err := alistCfgFromSettings(s.settings, providerID)
+	if err != nil {
+		return nil, err
+	}
+	return alist.NewStatic(cfg), nil
+}
+
+func (s *scanner) walk(client *alist.Client, dir, providerID string, depth int) {
+	if depth > 16 {
+		return
+	}
+	entries, err := client.ListAll(dir)
+	if err != nil {
+		log.Printf("[scan] 列目录失败 %s: %v", dir, err)
+		s.errs++
+		return
+	}
+	sort.Slice(entries, func(i, j int) bool { return entries[i].Name < entries[j].Name })
+	for _, e := range entries {
+		full := path.Join(dir, e.Name)
+		if e.IsDir {
+			s.walk(client, full, providerID, depth+1)
+			continue
+		}
+		ext := strings.ToLower(filepath.Ext(e.Name))
+		fmtName, ok := audioExts[ext]
+		if !ok {
+			continue
+		}
+		s.mu.Lock()
+		if s.cfg.MaxFiles > 0 && s.total >= s.cfg.MaxFiles {
+			s.mu.Unlock()
+			return
+		}
+		s.total++
+		s.mu.Unlock()
+
+		if !s.cfg.Full {
+			if row, ok := s.index[full]; ok && row.FileSize == e.Size && row.Mtime == e.Modified && e.Modified != "" {
+				s.mu.Lock()
+				s.processed++
+				s.skipped++
+				s.mu.Unlock()
+				continue
+			}
+		}
+
+		sg, err := s.probe(client, full, providerID, "", fmtName, e.Size, e.Modified)
+		if err != nil {
+			log.Printf("[scan] 解析失败 %s: %v", full, err)
+			s.mu.Lock()
+			s.errs++
+			s.mu.Unlock()
+			continue
+		}
+		if sg == nil {
+			s.mu.Lock()
+			s.processed++
+			s.mu.Unlock()
+			continue
+		}
+
+		s.mu.Lock()
+		s.processed++
+		s.songs = append(s.songs, *sg)
+		needFlush := len(s.songs) >= s.cfg.Batch
+		s.mu.Unlock()
+
+		if needFlush {
+			s.flush()
+		}
+		if s.processed%20 == 0 {
+			s.mu.Lock()
+			total, processed := s.total, s.processed
+			s.mu.Unlock()
+			log.Printf("[scan] 进度 total=%d processed=%d skipped=%d errs=%d", total, processed, s.skipped, s.errs)
+			s.w.taskProgress(s.cfg.TaskID, total, processed)
+		}
+	}
+}
+
+func (s *scanner) probe(client *alist.Client, fullPath, providerID, sourceID, fmtName string, fileSize int64, mtime string) (*song, error) {
+	filename := path.Base(fullPath)
+	sid := stableID(fullPath)
+
+	base := song{
+		ID:         sid,
+		Path:       fullPath,
+		ProviderID: providerID,
+		SourceID:   sourceID,
+		Fmt:        fmtName,
+		FileSize:   fileSize,
+		Mtime:      mtime,
+	}
+
+	// 无标签格式：文件名拆 作者 - 标题
+	if noTagFormats[fmtName] {
+		title := strings.TrimSuffix(filename, filepath.Ext(filename))
+		artist := ""
+		if m := splitFilename(filename); m != nil {
+			artist, title = m[0], m[1]
+		}
+		base.Title = title
+		base.Artist = artist
+		s.maybeScrape(&base)
+		return &base, nil
+	}
+
+	rawURL, err := client.GetRawURL(fullPath)
+	if err != nil {
+		return nil, err
+	}
+
+	var info *meta.Info
+	for i, size := range probeSizes {
+		data, err := client.ReadRange(rawURL, 0, size-1)
+		if err != nil {
+			return nil, err
+		}
+		parsed, perr := meta.Parse(data, filename)
+		if perr != nil || parsed == nil {
+			info = &meta.Info{Title: filename}
+			break
+		}
+		info = parsed
+		hasCover := len(info.CoverData) > 0
+		hasDur := info.Duration > 0
+		hasLyrics := info.Lyrics != ""
+		if hasCover && hasDur && hasLyrics {
+			break
+		}
+		if hasCover && hasDur && i >= 1 {
+			break
+		}
+		if hasCover && i >= 2 {
+			break
+		}
+	}
+
+	title := info.Title
+	if title == "" {
+		title = strings.TrimSuffix(filename, filepath.Ext(filename))
+	}
+	aa := info.AlbumArtist
+	if aa == "" {
+		aa = info.Artist
+	}
+
+	out := base
+	out.Title = title
+	out.Artist = info.Artist
+	out.Album = info.Album
+	out.AlbumArtist = aa
+	out.Genre = info.Genre
+	out.Dur = info.Duration
+	out.Lyrics = info.Lyrics
+	out.TrackNumber = info.TrackNumber
+	out.DiscNumber = info.DiscNumber
+	out.Year = info.Year
+	out.Composer = info.Composer
+	out.Bitrate = info.Bitrate
+	out.SampleRate = info.SampleRate
+	out.Channels = info.Channels
+	out.ISRC = info.ISRC
+	out.BPM = info.BPM
+
+	if len(info.CoverData) > 0 {
+		name, err := s.saveCover(info.CoverData, info.CoverMime)
+		if err != nil {
+			log.Printf("[scan] 封面保存失败 %s: %v", fullPath, err)
+		} else {
+			out.CoverPath = "covers/" + name
+		}
+	}
+
+	s.maybeScrape(&out)
+	return &out, nil
+}
+
+// maybeScrape 元数据缺失时调 lxserver 补全（这就是"刮削"）
+func (s *scanner) maybeScrape(sg *song) {
+	if !s.cfg.Scrape || s.cfg.LXURL == "" {
+		return
+	}
+	if sg.Artist != "" && sg.Album != "" && (sg.CoverPath != "" || sg.CoverArt != "") {
+		return
+	}
+	kw := sg.Title
+	if kw == "" {
+		return
+	}
+	name, singer, album, cover, err := lxSearch(s.cfg.LXURL, kw)
+	if err != nil {
+		log.Printf("[scrape] 搜索失败 %q: %v", kw, err)
+		return
+	}
+	changed := false
+	if sg.Artist == "" && singer != "" {
+		sg.Artist = singer
+		changed = true
+	}
+	if sg.Album == "" && album != "" {
+		sg.Album = album
+		changed = true
+	}
+	// 本地没有内嵌封面时，用在线封面 URL（前端 cover_path 为空会自动用 cover_art）
+	if sg.CoverPath == "" && sg.CoverArt == "" && cover != "" {
+		sg.CoverArt = cover
+		changed = true
+	}
+	if changed {
+		s.mu.Lock()
+		s.scraped++
+		s.mu.Unlock()
+		log.Printf("[scrape] %s -> artist=%q album=%q cover=%v", name, sg.Artist, sg.Album, sg.CoverArt != "")
+	}
+}
+
+// saveCover 存两档缩略图（96/500）+ 原图；同一张图只传一次
+func (s *scanner) saveCover(data []byte, mime string) (string, error) {
+	h := sha1.Sum(data)
+	ext := ".jpg"
+	switch strings.ToLower(mime) {
+	case "image/png":
+		ext = ".png"
+	case "image/gif":
+		ext = ".gif"
+	case "image/webp":
+		ext = ".webp"
+	}
+	name := hex.EncodeToString(h[:]) + ext
+
+	if s.cfg.Dry {
+		return name, nil
+	}
+
+	s.mu.Lock()
+	if s.coverSet[name] {
+		s.mu.Unlock()
+		return name, nil
+	}
+	s.coverSet[name] = true
+	s.mu.Unlock()
+
+	if err := s.w.putCover(name, mimeOrGuess(mime, ext), data); err != nil {
+		return "", err
+	}
+	img, _, err := image.Decode(bytes.NewReader(data))
+	if err != nil {
+		return name, nil // 解不开就只留原图
+	}
+	for _, size := range []int{96, 500} {
+		thumb := imaging.Fill(img, size, size, imaging.Center, imaging.Lanczos)
+		var buf bytes.Buffer
+		if err := jpeg.Encode(&buf, thumb, &jpeg.Options{Quality: 85}); err != nil {
+			continue
+		}
+		key := fmt.Sprintf("%d/%s", size, name)
+		if err := s.w.putCover(key, "image/jpeg", buf.Bytes()); err != nil {
+			log.Printf("[scan] 缩略图上传失败 %s: %v", key, err)
+		}
+	}
+	return name, nil
+}
+
+func (s *scanner) flush() {
+	s.mu.Lock()
+	if len(s.songs) == 0 {
+		s.mu.Unlock()
+		return
+	}
+	batch := s.songs
+	s.songs = make([]song, 0, s.cfg.Batch)
+	s.mu.Unlock()
+
+	if s.cfg.Dry {
+		log.Printf("[scan] dry: 本批 %d 首（不写库）", len(batch))
+		s.mu.Lock()
+		s.upserted += len(batch)
+		s.mu.Unlock()
+		return
+	}
+	if err := s.w.ingest(batch); err != nil {
+		log.Printf("[scan] 写库失败（%d 首）: %v", len(batch), err)
+		s.mu.Lock()
+		s.errs++
+		s.mu.Unlock()
+		return
+	}
+	s.mu.Lock()
+	s.upserted += len(batch)
+	up := s.upserted
+	s.mu.Unlock()
+	log.Printf("[scan] 已入库 %d 首", up)
+}
+
+// ============ 工具 ============
+
+func mimeOrGuess(mime, ext string) string {
+	if mime != "" {
+		return mime
+	}
+	switch ext {
+	case ".png":
+		return "image/png"
+	case ".gif":
+		return "image/gif"
+	case ".webp":
+		return "image/webp"
+	}
+	return "image/jpeg"
+}
+
+func stableID(p string) string {
+	h := sha1.Sum([]byte(p))
+	return "go-" + hex.EncodeToString(h[:8])
+}
+
+func splitFilename(filename string) []string {
+	name := strings.TrimSuffix(filename, filepath.Ext(filename))
+	for _, sep := range []string{" - ", " -", "- ", "-"} {
+		if i := strings.Index(name, sep); i > 0 {
+			a := strings.TrimSpace(name[:i])
+			t := strings.TrimSpace(name[i+len(sep):])
+			if a != "" && t != "" {
+				return []string{a, t}
+			}
+		}
+	}
+	return nil
+}
+
+func truncate(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	return s[:n]
+}
+
+// ============ AList 配置解析（与 Worker 侧 Settings 同口径） ============
+
+type providerJSON struct {
+	ID     string `json:"id"`
+	Type   string `json:"type"`
+	Name   string `json:"name"`
+	Config struct {
+		BaseURL         string `json:"base_url"`
+		RefreshUsername string `json:"refresh_username"`
+		RefreshPassword string `json:"refresh_password"`
+		Token           string `json:"token"`
+	} `json:"config"`
+}
+
+func alistCfgFromSettings(m map[string]string, providerID string) (settings.AListConfig, error) {
+	cfg := settings.AListConfig{
+		URL:   m["alist_url"],
+		User:  m["alist_user"],
+		Pass:  m["alist_password"],
+		Token: m["alist_token"],
+	}
+
+	var list []providerJSON
+	if raw := m["storage_providers"]; raw != "" {
+		if err := json.Unmarshal([]byte(raw), &list); err != nil {
+			log.Printf("[scan] storage_providers 解析失败: %v", err)
+		}
+	}
+
+	pick := func(id string) *providerJSON {
+		for i := range list {
+			if list[i].Type != "alist" {
+				continue
+			}
+			if id == "" || id == "default" {
+				if def := m["storage_default_provider_id"]; def != "" && list[i].ID != def {
+					continue
+				}
+				return &list[i]
+			}
+			if list[i].ID == id {
+				return &list[i]
+			}
+		}
+		return nil
+	}
+
+	if p := pick(providerID); p != nil {
+		if p.Config.BaseURL != "" {
+			cfg.URL = p.Config.BaseURL
+		}
+		if p.Config.RefreshUsername != "" {
+			cfg.User = p.Config.RefreshUsername
+		}
+		if p.Config.RefreshPassword != "" {
+			cfg.Pass = p.Config.RefreshPassword
+		}
+		if p.Config.Token != "" {
+			cfg.Token = p.Config.Token
+		}
+		cfg.Provider = p.ID
+	} else if providerID != "" && providerID != "default" {
+		// 指定了 provider 但没配置：回落到默认
+		if p := pick(""); p != nil {
+			if p.Config.BaseURL != "" {
+				cfg.URL = p.Config.BaseURL
+			}
+			if p.Config.RefreshUsername != "" {
+				cfg.User = p.Config.RefreshUsername
+			}
+			if p.Config.RefreshPassword != "" {
+				cfg.Pass = p.Config.RefreshPassword
+			}
+			cfg.Provider = p.ID
+		}
+	}
+
+	if cfg.URL == "" {
+		return cfg, fmt.Errorf("没有可用的 AList 配置（先在网页设置里填网盘地址）")
+	}
+	return cfg, nil
+}
+
+// ============ lxserver 刮削 ============
+
+func lxSearch(lxURL, keyword string) (name, singer, album, cover string, err error) {
+	u := fmt.Sprintf("%s/api/music/search?source=wy&name=%s&type=song&limit=5",
+		lxURL, urlQueryEscape(keyword))
+	client := &http.Client{Timeout: 15 * time.Second}
+	resp, e := client.Get(u)
+	if e != nil {
+		return "", "", "", "", e
+	}
+	defer resp.Body.Close()
+	body, e := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	if e != nil {
+		return "", "", "", "", e
+	}
+	if resp.StatusCode != 200 {
+		return "", "", "", "", fmt.Errorf("lx http %d", resp.StatusCode)
+	}
+
+	for _, item := range extractList(body) {
+		n := strField(item, "name", "title", "songName")
+		if n == "" {
+			continue
+		}
+		// 优先名称完全一致的
+		if n != keyword {
+			if name == "" {
+				name, singer, album, cover = n, strField(item, "singer", "artist"), strField(item, "albumName", "album"), strField(item, "img", "cover", "pic")
+			}
+			continue
+		}
+		return n, strField(item, "singer", "artist"), strField(item, "albumName", "album"), strField(item, "img", "cover", "pic"), nil
+	}
+	return name, singer, album, cover, nil
+}
+
+func extractList(body []byte) []map[string]any {
+	var r1 struct {
+		Data struct {
+			List []map[string]any `json:"list"`
+		} `json:"data"`
+	}
+	if json.Unmarshal(body, &r1) == nil && len(r1.Data.List) > 0 {
+		return r1.Data.List
+	}
+	var r2 struct {
+		List []map[string]any `json:"list"`
+	}
+	if json.Unmarshal(body, &r2) == nil && len(r2.List) > 0 {
+		return r2.List
+	}
+	var r3 struct {
+		Data []map[string]any `json:"data"`
+	}
+	if json.Unmarshal(body, &r3) == nil && len(r3.Data) > 0 {
+		return r3.Data
+	}
+	var r4 []map[string]any
+	if json.Unmarshal(body, &r4) == nil {
+		return r4
+	}
+	return nil
+}
+
+func strField(m map[string]any, keys ...string) string {
+	for _, k := range keys {
+		if v, ok := m[k]; ok {
+			switch x := v.(type) {
+			case string:
+				if x != "" {
+					return x
+				}
+			case float64:
+				return fmt.Sprintf("%d", int64(x))
+			}
+		}
+	}
+	return ""
+}
+
+func urlQueryEscape(s string) string {
+	var b strings.Builder
+	for _, r := range []byte(s) {
+		if (r >= '0' && r <= '9') || (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') ||
+			r == '-' || r == '_' || r == '.' || r == '~' {
+			b.WriteByte(r)
+			continue
+		}
+		b.WriteString(fmt.Sprintf("%%%02X", r))
+	}
+	return b.String()
+}

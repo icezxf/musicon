@@ -1,0 +1,119 @@
+import { clearArtistCache, createScanTask, saveArtist, setTaskProgress, setTaskStatus, songIndex, upsertSongs } from "./db";
+import { checkIngestToken } from "./auth";
+import { SCHEMA } from "./schema";
+import type { Env } from "./types";
+import { fail, json, shortId } from "./util";
+
+const COVER_KEY_RE = /^(\d{1,4}\/)?[A-Za-z0-9._-]+\.(jpg|jpeg|png|gif|webp)$/;
+
+/**
+ * 只给 GitHub Actions（扫描器）用的接口，用 Bearer INGEST_TOKEN 鉴权。
+ * 返回 null 表示不是 /admin/* 路径。
+ */
+export async function handleAdmin(req: Request, env: Env, url: URL, p: string): Promise<Response | null> {
+  if (p !== "/admin" && !p.startsWith("/admin/")) return null;
+
+  if (!env.INGEST_TOKEN) {
+    return fail(503, "INGEST_TOKEN 未配置：请 wrangler secret put INGEST_TOKEN");
+  }
+  if (!checkIngestToken(env, req)) {
+    return fail(401, "Unauthorized");
+  }
+
+  // 建表（幂等）
+  if (p === "/admin/migrate" && req.method === "POST") {
+    await env.DB.exec(SCHEMA);
+    return json({ ok: true, migrated: true });
+  }
+
+  if (p === "/admin/health") {
+    const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM songs").first<{ n: number }>();
+    return json({ ok: true, songs: n?.n ?? 0 });
+  }
+
+  // 批量写歌（扫描器主入口）
+  if (p === "/admin/ingest" && req.method === "POST") {
+    const body = (await req.json().catch(() => null)) as { songs?: Record<string, unknown>[] } | null;
+    const songs = body?.songs;
+    if (!Array.isArray(songs) || songs.length === 0) {
+      return fail(400, "songs required");
+    }
+    const count = await upsertSongs(env, songs as never);
+    return json({ ok: true, count });
+  }
+
+  // 增量索引：扫描器先拿这个判断哪些文件不用重读
+  if (p === "/admin/index" && req.method === "GET") {
+    const rows = await songIndex(env);
+    return json({ songs: rows });
+  }
+
+  // 上传封面 / 缩略图。key 形如 abc.jpg 或 96/abc.jpg
+  if (p.startsWith("/admin/cover/") && (req.method === "PUT" || req.method === "POST")) {
+    const key = decodeURIComponent(p.slice("/admin/cover/".length));
+    if (!COVER_KEY_RE.test(key)) return fail(400, "bad cover key");
+    const buf = await req.arrayBuffer();
+    if (!buf || buf.byteLength === 0) return fail(400, "empty body");
+    if (buf.byteLength > 8 * 1024 * 1024) return fail(413, "cover too large");
+    const ext = (key.split(".").pop() || "jpg").toLowerCase();
+    const type = ext === "png" ? "image/png" : ext === "gif" ? "image/gif" : ext === "webp" ? "image/webp" : "image/jpeg";
+    await env.COVERS.put(key, buf, { httpMetadata: { contentType: type, cacheControl: "public, max-age=2592000" } });
+    return json({ ok: true, key, size: buf.byteLength });
+  }
+
+  // 扫描任务：创建 / 回写进度
+  if (p === "/admin/tasks" && req.method === "POST") {
+    const body = (await req.json().catch(() => ({}))) as {
+      path?: string;
+      mode?: string;
+      source?: string;
+      source_id?: string;
+    };
+    const taskId = shortId("scan");
+    await createScanTask(env, taskId, body.path || "", body.mode || "", body.source || "alist-1", body.source_id || "");
+    return json({ ok: true, task_id: taskId });
+  }
+  if (p.startsWith("/admin/tasks/") && (req.method === "PATCH" || req.method === "POST")) {
+    const id = decodeURIComponent(p.slice("/admin/tasks/".length));
+    const body = (await req.json().catch(() => ({}))) as {
+      status?: string;
+      total?: number;
+      processed?: number;
+      count?: number;
+    };
+    if (typeof body.total === "number" || typeof body.processed === "number") {
+      await setTaskProgress(env, id, body.total ?? 0, body.processed ?? 0);
+    }
+    if (body.status) await setTaskStatus(env, id, body.status, body.count);
+    return json({ ok: true });
+  }
+
+  // 刮削结果回写（歌手头像/简介缓存）
+  if (p === "/admin/artist" && req.method === "POST") {
+    const body = (await req.json().catch(() => ({}))) as {
+      name?: string;
+      pic?: string;
+      bio?: string;
+      source?: string;
+      refresh?: boolean;
+    };
+    if (!body.name) return fail(400, "name required");
+    if (body.refresh) await clearArtistCache(env, body.name);
+    await saveArtist(env, body.name, body.pic || "", body.bio || "", body.source || "scanner");
+    return json({ ok: true });
+  }
+
+  if (p === "/admin/sources" && req.method === "GET") {
+    const { listSources } = await import("./db");
+    return json({ sources: await listSources(env) });
+  }
+
+  if (p === "/admin/settings" && req.method === "GET") {
+    const rows = await env.DB.prepare("SELECT key, value FROM app_settings").all<{ key: string; value: string }>();
+    const m: Record<string, string> = {};
+    for (const r of rows.results || []) m[r.key] = r.value;
+    return json({ settings: m });
+  }
+
+  return fail(404, "Not Found");
+}

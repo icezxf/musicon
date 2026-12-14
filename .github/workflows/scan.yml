@@ -1,0 +1,71 @@
+name: Scan Music Library
+
+# 扫描 + 刮削跑在 GitHub Actions 里：
+#   - 遍历网盘（AList/OpenList）音乐库
+#   - Range 读文件头解析标签/内嵌封面/歌词
+#   - 生成 96/500 缩略图上传 R2
+#   - 批量回写 Worker（D1）
+#   - 元数据缺失时调 lxserver 刮削
+# Worker 只负责查询和 302 跳转，不承担这些重活。
+
+on:
+  workflow_dispatch:
+    inputs:
+      task_id:
+        description: "复用 Worker 里已建的任务 ID（网页点『扫描』时自动带上）"
+        required: false
+        type: string
+      path:
+        description: "只扫这条路径（留空则扫全部音源）"
+        required: false
+        type: string
+      source:
+        description: "provider_id"
+        required: false
+        default: "alist-1"
+        type: string
+      source_id:
+        description: "按音源 ID 扫（优先级高于 path）"
+        required: false
+        type: string
+      full:
+        description: "忽略增量，全部重读"
+        required: false
+        default: false
+        type: boolean
+  schedule:
+    # 每天 18:00 UTC = 次日 02:00 北京时间
+    - cron: "0 18 * * *"
+
+concurrency:
+  group: musicon-scan
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Build scanner
+        run: go build -trimpath -o /tmp/musicon-scanner ./cmd/scanner
+
+      - name: Scan
+        env:
+          MUSICON_URL: ${{ secrets.MUSICON_URL }}
+          INGEST_TOKEN: ${{ secrets.INGEST_TOKEN }}
+          LX_URL: ${{ secrets.LX_URL }}
+          TASK_ID: ${{ inputs.task_id }}
+          SCAN_PATH: ${{ inputs.path }}
+          SCAN_SOURCE: ${{ inputs.source }}
+          SCAN_SOURCE_ID: ${{ inputs.source_id }}
+          FULL: ${{ inputs.full }}
+        run: |
+          /tmp/musicon-scanner -max "${MAX_FILES:-0}"
+        timeout-minutes: 170
