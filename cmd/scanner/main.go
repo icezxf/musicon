@@ -44,7 +44,9 @@ var audioExts = map[string]string{
 var noTagFormats = map[string]bool{"WMA": true}
 
 var probeSizes = []int64{
-	1 << 20, 2 << 20, 4 << 20, 8 << 20, 16 << 20,
+	// 原为 5 档（1/2/4/8/16MB）：每档一次 Range 往返，无歌词文件要读满 5 次。
+	// 收敛到 3 档：1MB 覆盖绝大多数标签，4MB 兜大封面，12MB 兜极端内嵌。
+	1 << 20, 4 << 20, 12 << 20,
 }
 
 // ---------- 存储驱动抽象：AList 直连 / 非 AList（移动云盘 139 等）走 Worker 代理 ----------
@@ -272,6 +274,7 @@ func main() {
 	}
 	s.walkAll(paths)
 
+	s.scrapeWG.Wait()
 	s.flush()
 
 	// 清理旧数据：仅当本次没有错误、不是 dry/限量调试时才做，避免误删
@@ -559,14 +562,16 @@ func resolvePaths(cfg config, w *worker) ([]pathCfg, error) {
 // ============ 扫描 ============
 
 type scanner struct {
-	cfg      config
-	w        *worker
-	settings map[string]string
-	kinds    map[string]string
-	storages map[string]lister
-	index    map[string]indexRow
-	coverSet map[string]bool
-	seen     map[string]bool // 本次扫描见到的音频路径（用于清理已删除的旧歌）
+	cfg       config
+	w         *worker
+	settings  map[string]string
+	kinds     map[string]string
+	storages  map[string]lister
+	index     map[string]indexRow
+	coverSet  map[string]bool
+	seen      map[string]bool // 本次扫描见到的音频路径（用于清理已删除的旧歌）
+	scrapeWG  sync.WaitGroup  // 等待在途刮削完成（flush 前必须等）
+	scrapeSem chan struct{}   // 并发闸门
 
 	mu        sync.Mutex
 	songs     []song
@@ -689,10 +694,28 @@ func (s *scanner) walk(st lister, dir, providerID, sourceID string, depth int) {
 		s.mu.Lock()
 		s.processed++
 		s.songs = append(s.songs, *sg)
+		idx := len(s.songs) - 1
 		needFlush := len(s.songs) >= s.cfg.Batch
 		s.mu.Unlock()
 
+		// 刮削并发：直接在 s.songs[idx] 上改，flush 前用 scrapeWG 等所有在途完成
+		if s.cfg.Scrape {
+			s.scrapeWG.Add(1)
+			s.scrapeSem <- struct{}{}
+			go func(i int) {
+				defer s.scrapeWG.Done()
+				defer func() { <-s.scrapeSem }()
+				// 拷贝出来刮削，避免 append 扩容导致 &s.songs[i] 悬空；完成后加锁写回
+				tmp := s.songs[i]
+				s.maybeScrape(&tmp)
+				s.mu.Lock()
+				s.songs[i] = tmp
+				s.mu.Unlock()
+			}(idx)
+		}
+
 		if needFlush {
+			s.scrapeWG.Wait() // 等本批刮削全部落定再写库
 			s.flush()
 		}
 		if s.processed%20 == 0 {
@@ -728,7 +751,6 @@ func (s *scanner) probe(st lister, fullPath, providerID, sourceID, fmtName strin
 		}
 		base.Title = title
 		base.Artist = artist
-		s.maybeScrape(&base)
 		return &base, nil
 	}
 
@@ -799,7 +821,6 @@ func (s *scanner) probe(st lister, fullPath, providerID, sourceID, fmtName strin
 		}
 	}
 
-	s.maybeScrape(&out)
 	return &out, nil
 }
 

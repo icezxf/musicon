@@ -21,7 +21,7 @@ const UA =
 const ROUTE_URL = "https://user-njs.yun.139.com/user/route/qryRoutePolicy";
 const REFRESH_URL = "https://aas.caiyun.feixin.10086.cn/tellin/authTokenRefresh.do";
 const WEB_ORIGIN = "https://yun.139.com";
-const OP_DELAY_MS = 300;
+const OP_DELAY_MS = 120;
 
 export interface Auth139 {
   prefix: string;
