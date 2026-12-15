@@ -46,8 +46,8 @@ input,select{font:inherit;color:inherit;background:none;border:0;outline:none}
 ::-webkit-scrollbar{width:10px;height:10px}
 ::-webkit-scrollbar-thumb{background:rgba(255,255,255,0.06);border-radius:5px;border:2px solid transparent;background-clip:padding-box}
 ::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,0.12);background-clip:padding-box}
-.app{display:grid;grid-template-columns:260px 1fr;height:100vh;overflow:hidden}
-.sidebar{background:var(--bg-1);border-right:1px solid var(--border);display:flex;flex-direction:column;overflow:hidden}
+.app{display:block;height:100dvh;overflow:hidden}
+.sidebar{display:none}
 .brand{display:flex;align-items:center;gap:10px;padding:20px 18px 16px;border-bottom:1px solid var(--border)}
 .brand-logo{width:32px;height:32px;border-radius:8px;background:linear-gradient(135deg,var(--accent),#0ea5e9);
   display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:16px;flex-shrink:0}
@@ -85,7 +85,7 @@ input,select{font:inherit;color:inherit;background:none;border:0;outline:none}
 .nav-user-name{font-size:13px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .nav-user-role{font-size:10px;color:var(--text-3);text-transform:uppercase;letter-spacing:.4px}
 .nav-user-role.admin{color:var(--accent-h)}
-.main{display:flex;flex-direction:column;min-width:0;background:var(--bg);position:relative;height:100vh;overflow:hidden}
+.main{display:flex;flex-direction:column;min-width:0;background:var(--bg);position:relative;height:100dvh;overflow:hidden}
 .topbar{padding:20px 28px 14px;display:flex;align-items:center;gap:16px;
   border-bottom:1px solid var(--border);flex-shrink:0;
   transition:padding-right .24s cubic-bezier(.4,0,.2,1)}
@@ -200,7 +200,7 @@ input,select{font:inherit;color:inherit;background:none;border:0;outline:none}
 .empty-icon svg{width:26px;height:26px;color:var(--text-3);opacity:.6}
 .empty-title{font-size:15px;color:var(--text-2);font-weight:500;margin-bottom:6px}
 .empty-sub{font-size:13px}
-.actionbar{position:absolute;bottom:20px;left:50%;transform:translateX(-50%) translateY(20px);
+.actionbar{position:absolute;bottom:calc(76px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%) translateY(20px);
   display:flex;align-items:center;gap:16px;background:var(--bg-2);
   border:1px solid var(--border-2);border-radius:var(--r-lg);
   padding:10px 12px 10px 20px;box-shadow:0 10px 40px rgba(0,0,0,.5);
@@ -338,7 +338,6 @@ input,select{font:inherit;color:inherit;background:none;border:0;outline:none}
   .nav-item{padding:11px 10px;font-size:14.5px}
   .topbar{padding:8px 10px 6px;gap:6px;flex-wrap:wrap}
   /* 第一行：菜单 + 标题 + 搜索；第二行：筛选/操作 */
-  #btn-menu{order:-3;display:flex !important}
   .topbar-title{font-size:15px;flex:0 1 auto;max-width:42%;margin:0;order:-2;
     white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .search-box{flex:1 1 auto;min-width:110px;max-width:none;height:34px;order:-1}
@@ -376,7 +375,7 @@ input,select{font:inherit;color:inherit;background:none;border:0;outline:none}
   .row .play-btn svg{width:14px;height:14px}
   .artist-link,.album-link{min-height:0}
   .sidebar.open::after{content:"";position:fixed;left:280px;top:0;right:0;bottom:0;background:rgba(0,0,0,.5);z-index:-1}
-  .actionbar{bottom:78px;left:12px;right:12px;transform:none;padding:10px 12px;gap:10px;max-width:none}
+  .actionbar{bottom:calc(78px + env(safe-area-inset-bottom,0px));left:12px;right:12px;transform:none;padding:10px 12px;gap:10px;max-width:none}
   .actionbar.show{transform:none}
   .actionbar-info{font-size:12.5px;flex:1}
   .actionbar-btns{gap:6px}
@@ -405,7 +404,6 @@ input,select{font:inherit;color:inherit;background:none;border:0;outline:none}
   .modal-title{font-size:15px;margin-bottom:14px}
   .modal .input,.modal .select{height:36px;font-size:13.5px}
   .icon-btn{width:36px;height:36px}
-  #btn-menu{display:flex !important;background:var(--bg-2);border:1px solid var(--border)}
   .artist-header{padding:16px 12px 20px}
   .artist-header-avatar{width:80px;height:80px;font-size:32px;margin-right:14px}
   .artist-header-name{font-size:18px;margin-bottom:6px}
@@ -625,16 +623,20 @@ body.queue-open .np-bottom{padding-right:calc(60px + var(--queue-w))}
 
 /* ===== 底部导航（小屏）与歌单网格 ===== */
 /* 底部导航：所有屏幕都显示（主导航统一在底部） */
-.bottom-nav{display:grid;grid-template-columns:repeat(5,1fr);position:absolute;bottom:0;left:0;right:0;
-  z-index:var(--z-nav);background:var(--bg);border-top:1px solid var(--border);
-  padding:4px 2px calc(4px + env(safe-area-inset-bottom,0px))}
-.bn-item{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
-  min-height:48px;padding:2px;background:none;border:0;color:var(--text-3);font-size:10.5px;cursor:pointer}
-.bn-item svg{width:20px;height:20px}
+.bottom-nav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));position:absolute;bottom:0;left:0;right:0;
+  z-index:var(--z-nav);background:var(--bg-1);border-top:1px solid var(--border);
+  padding:5px 2px calc(5px + env(safe-area-inset-bottom,0px));
+  min-height:calc(56px + env(safe-area-inset-bottom,0px));
+  box-sizing:border-box}
+.bn-item{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
+  min-height:44px;padding:2px 0;background:none;border:0;color:var(--text-3);font-size:11px;
+  line-height:1.1;cursor:pointer;white-space:nowrap;overflow:hidden}
+.bn-item span{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.bn-item svg{width:21px;height:21px;flex-shrink:0}
 .bn-item.active{color:var(--accent)}
 .bn-item:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;border-radius:var(--r-sm)}
 /* 播放器给底部导航让位 */
-.player{bottom:56px}
+.player{bottom:calc(56px + env(safe-area-inset-bottom,0px))}
 body:not(.np-open) .list-wrap{padding-bottom:160px}
 /* 侧边栏只留歌单：隐藏「库」「管理」两组主导航 */
 .sidebar > .nav-section:not(.nav-playlists){display:none}
@@ -3307,7 +3309,6 @@ document.addEventListener('keydown', e => {
 
 function checkResponsive(){
   const small = window.innerWidth <= 900;
-  $('#btn-menu').style.display = small ? '' : 'none';
 }
 window.addEventListener('resize', checkResponsive);
 checkResponsive();
