@@ -1903,7 +1903,9 @@ function renderScanPreview(){
 
 function renderStorageForm(st){
   const providers = st.providers, defaultId = st.defaultId, statuses = st.statuses;
-  const typeOpts = ['alist', '139', '115', 'quark', 'quark_tv'];
+  // 只支持两种存储驱动：OpenList/AList（alist）与移动云盘（139）
+  const typeOpts = ['alist', '139'];
+  const typeLabels = { alist: 'OpenList / AList', '139': '移动云盘 139' };
   const cards = providers.map(function(p, idx){
     const cfg = p.config || {};
     const stt = statuses[p.id] || {};
@@ -1930,7 +1932,8 @@ function renderStorageForm(st){
       + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">'
       +   '<label><div class="lbl">ID</div><input class="input" data-field="id" value="' + esc(p.id || '') + '"></label>'
       +   '<label><div class="lbl">类型</div><select class="select" data-field="type">'
-      +     typeOpts.map(function(t){ return '<option value="' + t + '"' + (t === p.type ? ' selected' : '') + '>' + t + '</option>'; }).join('')
+      +     typeOpts.map(function(t){ return '<option value="' + t + '"' + (t === p.type ? ' selected' : '') + '>' + esc(typeLabels[t] || t) + '</option>'; }).join('')
+      +     (p.type && !typeOpts.includes(p.type) ? '<option value="' + esc(p.type) + '" selected>⚠ ' + esc(p.type) + '（不再支持）</option>' : '')
       +   '</select></label>'
       +   '<label><div class="lbl">名称</div><input class="input" data-field="name" value="' + esc(p.name || '') + '"></label>'
       +   (p.type === '139'
