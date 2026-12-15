@@ -549,19 +549,29 @@ async function coverOf(ctx: Ctx, s: SongRow, size: number): Promise<Response | n
 
 /** 同 Go 的 proxyImage：带网易云 referer 取歌手上传的头像 */
 async function proxyImage(raw: string): Promise<Response | null> {
+  // SSRF 防护：只允许网易云图片 CDN
+  let u: URL;
+  try {
+    u = new URL(raw);
+    if (u.protocol !== "https:") return null;
+    const host = u.hostname.toLowerCase();
+    if (!/(^|\.)music\.126\.net$/.test(host)) return null;
+    if (/^\d+\.\d+\.\d+\.\d+$/.test(host)) return null;
+  } catch {
+    return null;
+  }
   try {
     const resp = await fetchT(
-      raw,
+      u.toString(),
       { headers: { referer: "https://music.163.com/", "user-agent": "Mozilla/5.0" } },
       15000,
     );
     if (!resp.ok) return null;
-    return new Response(resp.body, {
-      headers: {
-        "content-type": resp.headers.get("content-type") || "image/jpeg",
-        "cache-control": "public, max-age=86400",
-      },
-    });
+    const ct = resp.headers.get("content-type") || "";
+    if (!ct.startsWith("image/")) return null;
+    const body = await resp.arrayBuffer();
+    if (body.byteLength > 10 * 1024 * 1024) return null;
+    return new Response(body, { headers: { "content-type": ct, "cache-control": "public, max-age=86400" } });
   } catch {
     return null;
   }
@@ -635,8 +645,9 @@ async function getCoverArt(ctx: Ctx): Promise<Response> {
     typ = "artist";
   }
   const size = coverSize(ctx.q1("size"));
-  const user = ctx.q1("u"); // 图片接口免鉴权，user 可能为空（和 Go 版一致）
-  const songs = await visibleSongs(ctx.env, user);
+  // 图片接口免鉴权：不采信 u 参数冒充任意用户。封面缩略图与网页 /api/covers 一样
+  // 是公开资源，这里直接用全量歌曲列表按 id 找封面，避免借 u=admin 扩大可见范围。
+  const songs = await DB.listSongs(ctx.env, "", "admin");
 
   if (typ === "song") {
     for (const s of songs) {
@@ -664,7 +675,7 @@ async function getCoverArt(ctx: Ctx): Promise<Response> {
     }
   }
 
-  if (typ === "artist") return await artistCover(ctx, user, id, size);
+  if (typ === "artist") return await artistCover(ctx, "", id, size);
 
   // 兼容旧逻辑：id 可能是歌曲 id / al- / 专辑 md5
   for (const s of songs) {

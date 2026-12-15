@@ -32,12 +32,16 @@ export async function createWebSession(env: Env, username: string): Promise<stri
 export async function checkWebSession(env: Env, req: Request): Promise<string | null> {
   const token = cookieValue(req, WEB_COOKIE);
   if (!token) return null;
-  const row = await env.DB.prepare("SELECT username, expires_at FROM web_sessions WHERE token=?")
+  const row = await env.DB.prepare(
+    `SELECT s.username, s.expires_at, u.enabled
+     FROM web_sessions s LEFT JOIN subsonic_users u ON u.username=s.username
+     WHERE s.token=?`,
+  )
     .bind(token)
-    .first<{ username: string; expires_at: string }>();
+    .first<{ username: string; expires_at: string; enabled: number | null }>();
   if (!row) return null;
   const exp = Date.parse(row.expires_at);
-  if (Number.isNaN(exp) || exp < Date.now()) {
+  if (Number.isNaN(exp) || exp < Date.now() || row.enabled !== 1) {
     await env.DB.prepare("DELETE FROM web_sessions WHERE token=?").bind(token).run();
     return null;
   }
@@ -56,14 +60,14 @@ export function sessionCookie(token: string, secure: boolean): string {
     "Path=/",
     `Max-Age=${maxAge}`,
     "HttpOnly",
-    "SameSite=Lax",
+    "SameSite=Strict",
   ];
   if (secure) parts.push("Secure");
   return parts.join("; ");
 }
 
-export function clearCookie(): string {
-  return `${WEB_COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax`;
+export function clearCookie(secure = false): string {
+  return `${WEB_COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict${secure ? "; Secure" : ""}`;
 }
 
 /** 管理员校验，供 /admin/* 使用 */

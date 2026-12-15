@@ -321,8 +321,10 @@ async function login(req: Request, env: Env): Promise<Response> {
     return json({ error: "invalid credentials" }, 401);
   }
 
-  // Go: token = hex(md5(username+password))，同一个账号每次登录拿到同一个 token
-  const token = md5Hex(username + password);
+  // 随机 token：不再用 md5(username+password)（那样知道口令就能离线算出 token、
+  // 且在任意设备复用）。32 字节随机值，登录一次换一个；旧 token 到期自然失效。
+  const tokenBuf = crypto.getRandomValues(new Uint8Array(32));
+  const token = Array.from(tokenBuf, (b) => b.toString(16).padStart(2, "0")).join("");
   const clientID = `musicon-${token.slice(0, 8)}`;
   await saveSession(env, token, username);
 

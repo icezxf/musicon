@@ -152,7 +152,7 @@ async function logout(req: Request, env: Env): Promise<Response> {
   const raw = req.headers.get("cookie") || "";
   const m = new RegExp(`${"musicon_session"}=([^;]+)`).exec(raw);
   if (m) await deleteWebSession(env, decodeURIComponent(m[1]));
-  return json({ ok: true }, 200, { "set-cookie": clearCookie() });
+  return json({ ok: true }, 200, { "set-cookie": clearCookie(new URL(req.url).protocol === "https:") });
 }
 
 async function sessionInfo(req: Request, env: Env): Promise<Response> {
@@ -241,6 +241,16 @@ async function handle(
       await env.DB.prepare("UPDATE subsonic_users SET enabled=? WHERE username=?")
         .bind(body.enabled ? 1 : 0, u)
         .run();
+      if (!body.enabled) {
+        // 禁用账号：立刻作废该用户所有会话（web + Navidrome）
+        await env.DB.prepare("DELETE FROM web_sessions WHERE username=?").bind(u).run();
+        await env.DB.prepare("DELETE FROM nd_sessions WHERE username=?").bind(u).run();
+      }
+    }
+    // 改密码后也应让旧会话失效
+    if (body.password) {
+      await env.DB.prepare("DELETE FROM web_sessions WHERE username=?").bind(u).run();
+      await env.DB.prepare("DELETE FROM nd_sessions WHERE username=?").bind(u).run();
     }
     if (body.sources !== undefined && body.sources !== null) {
       await DB.setUserSources(env, u, body.sources);
@@ -256,6 +266,7 @@ async function handle(
     await env.DB.prepare("DELETE FROM subsonic_users WHERE username=?").bind(u).run();
     // 清掉该用户的授权和登录会话（否则被删用户仍可用旧 cookie 访问）
     await env.DB.prepare("DELETE FROM web_sessions WHERE username=?").bind(u).run();
+    await env.DB.prepare("DELETE FROM nd_sessions WHERE username=?").bind(u).run();
     await DB.setUserSources(env, u, []);
     return json({ message: "已删除" });
   }
@@ -320,7 +331,7 @@ async function handle(
     if (method === "GET") {
       if (!pl) return fail(404, "Not Found");
       if (role !== "admin" && pl.owner !== user && pl.public !== 1) return fail(403, "无权访问");
-      const entries = await DB.getPlaylistSongs(env, id);
+      const entries = await DB.getPlaylistSongs(env, id, user, role);
       return json({
         playlist: {
           id: pl.id,
@@ -577,8 +588,9 @@ async function handle(
   // ---------- 设置 ----------
   if (p === "/api/settings" && method === "GET") {
     const all = S.getAll();
-    for (const k of ["alist_password", "web_pass", "subsonic_pass"]) {
-      if (all[k]) {
+    // 脱敏：任何 token/password 类键都不回明文，只回「是否已配置」
+    for (const k of Object.keys(all)) {
+      if (/pass(word)?$|token$/i.test(k) && all[k]) {
         all[`has_${k}`] = "true";
         all[k] = "";
       }
@@ -715,10 +727,27 @@ async function virtualPlayURL(s: SongRow): Promise<string> {
   return await ncmSongUrl(mid);
 }
 
+/** 只允许网易云图片 CDN，防止把封面代理变成任意 URL SSRF */
+function safeImageURL(raw: string): string {
+  try {
+    const u = new URL(raw);
+    if (u.protocol !== "https:") return "";
+    const host = u.hostname.toLowerCase();
+    // 仅网易云图片域名；禁止 IP 字面量
+    if (!/(^|\.)music\.126\.net$/.test(host)) return "";
+    if (/^\d+\.\d+\.\d+\.\d+$/.test(host)) return "";
+    return u.toString();
+  } catch {
+    return "";
+  }
+}
+
 async function proxyImage(rawURL: string): Promise<Response> {
+  const url = safeImageURL(rawURL);
+  if (!url) return new Response("bad gateway", { status: 502 });
   try {
     const resp = await fetchT(
-      rawURL,
+      url,
       { headers: { referer: "https://music.163.com/", "user-agent": "Mozilla/5.0" } },
       15000,
     );

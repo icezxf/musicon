@@ -188,7 +188,12 @@ export async function getPlaylist(env: Env, id: string): Promise<PlaylistRow | n
     .first<PlaylistRow>();
 }
 
-export async function getPlaylistSongs(env: Env, id: string): Promise<SongRow[]> {
+export async function getPlaylistSongs(
+  env: Env,
+  id: string,
+  user?: string,
+  role?: string,
+): Promise<SongRow[]> {
   const r = await env.DB.prepare(
     `SELECT s.id,s.title,s.artist,s.album,s.album_artist,s.genre,s.fmt,s.dur,s.path,s.provider_id,
             s.cover_path,s.cover_art,s.plays,s.track_number,s.disc_number,s.year,s.composer,s.bitrate,
@@ -198,7 +203,13 @@ export async function getPlaylistSongs(env: Env, id: string): Promise<SongRow[]>
   )
     .bind(id)
     .all<SongRow>();
-  return r.results || [];
+  let rows = r.results || [];
+  // 非管理员：歌单里不能泄露他没有授权访问的音源歌曲
+  if (user && role !== "admin") {
+    const allowed = new Set(await getUserSources(env, user));
+    rows = rows.filter((x) => !x.source_id || allowed.has(x.source_id));
+  }
+  return rows;
 }
 
 export async function createPlaylist(
