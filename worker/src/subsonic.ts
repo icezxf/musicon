@@ -1685,6 +1685,13 @@ export async function handleSubsonic(req: Request, env: Env, S: Settings, p: str
   // 图片接口免鉴权（和 Go 版一致）
   if (method === "getCoverArt") return await getCoverArt(ctx);
   if (method === "getArtistImage") return await getArtistImage(ctx);
+  // 歌手简介是公开元数据：部分客户端在 Navidrome 模式下调 Subsonic getArtistInfo
+  // 时不带 u/p/t/s，鉴权会返回 code40（客户端显示「没权限」、简介空白）。
+  // 简介与封面同级，放开鉴权；用空用户即可（简介对所有歌曲可见，无越权风险）。
+  if (method === "getArtistInfo" || method === "getArtistInfo2") {
+    // 简介是公开元数据；用 admin 视角解析歌手名，避免空用户 visibleSongs 为空导致 bio 空
+    return await getArtistInfo(ctx, "admin", method === "getArtistInfo2" ? "artistInfo2" : "artistInfo");
+  }
 
   // 兼容 Navidrome 协议客户端：它可能带 x-nd-authorization 而非 Subsonic 的 u/p/t/s
   // （音流用 Navidrome 连接时，取简介走 /rest/getArtistInfo，只带 nd token）
