@@ -543,6 +543,9 @@ async function handle(
       source_id?: string;
     };
     if (body.source_id) {
+      if (body.source_id.length > 100 || /[\r\n\0]/.test(body.source_id)) {
+        return fail(400, "音源 ID 非法");
+      }
       const src = (await DB.getSource(env, body.source_id)) as { paths?: { provider_id: string; path: string }[] } | null;
       if (!src) return fail(404, "音源不存在");
       const paths = src.paths || [];
@@ -554,7 +557,15 @@ async function handle(
       return json({ message: "扫描任务已创建", task_id: taskId, dispatched: true });
     }
     if (!body.path) return fail(400, "path 或 source_id 必填");
+    // path/source 会作为 GitHub Actions 的 inputs/env 传给 Actions，必须限制形状；
+    // 换行/控制字符会污染 env，超长会塞爆 workflow_dispatch。
+    if (body.path.length > 500 || /[\r\n\0]/.test(body.path)) {
+      return fail(400, "扫描路径过长或含非法字符");
+    }
     const source = body.source || "alist-1";
+    if (source.length > 100 || /[\r\n\0]/.test(source)) {
+      return fail(400, "音源 ID 非法");
+    }
     const taskId = shortId("scan");
     const dispatched = await dispatchScan(env, { task_id: taskId, path: body.path, source });
     if (!dispatched.ok) return scanDispatchFailed(dispatched.message);

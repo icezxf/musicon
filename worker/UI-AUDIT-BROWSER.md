@@ -75,3 +75,15 @@
 - 存储源字段网格 1fr 1fr → auto-fit minmax(min(240px,100%),1fr) 自适应
 - search-box/topbar-title 的固定 max-width 改 clamp 自适应
 - 六档视口复测零溢出，smoke 22/22
+
+## 第五轮：数据一致性与安全审计（持续）
+
+数据一致性（已修、已推 4f21728）：
+- 扫描 source_id 传播 + 回填、prune/gc、删除级联、历史/任务裁剪（详见 commit）
+
+本轮安全/契约审计（已部署，待提交）：
+- 前端 17 个 API 用真实登录态逐个验证，全部 200/正确错误码
+- 普通用户越权测试：users/settings/tasks/scan 全 403，songs/sources 200（正确）
+- 前端 innerHTML XSS 抽查：toast/卡片/任务均 esc；QR svg 来自库生成，无注入
+- 修复：扫描 path/source/source_id 作为 Actions inputs 前校验长度与换行/控制字符
+- 修复：移除 bootstrap 的 admin/admin 默认密码（仅库空且无 WEB_PASS 时明确报错）

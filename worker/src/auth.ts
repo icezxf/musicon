@@ -85,11 +85,15 @@ export function bootstrap(env: Env): Promise<void> {
   if (!bootstrapped) {
     bootstrapped = (async () => {
       const user = env.WEB_USER || "admin";
-      const pass = env.WEB_PASS || "admin";
+      const pass = env.WEB_PASS || "";
       const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM subsonic_users WHERE username=?")
         .bind(user)
         .first<{ n: number }>();
       if (!n || !n.n) {
+        // 安全：绝不自动创建 admin/admin。首次建号必须有显式 WEB_PASS。
+        if (!pass) {
+          throw new Error("WEB_PASS 未配置：请用 wrangler secret put WEB_PASS 设置管理员密码");
+        }
         await env.DB.prepare("INSERT INTO subsonic_users(username, password, role) VALUES(?,?,'admin')")
           .bind(user, pass)
           .run();
