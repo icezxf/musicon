@@ -1373,8 +1373,8 @@ function renderAlbumHeader(){
   if (!box) return;
   const isAlbum = state.view === 'all' && state.filterAlbum;
   if (!isAlbum){
-    if (box.style.display !== 'none' && box.innerHTML !== ''){ box.style.display='none'; box.innerHTML=''; }
-    _lastAlbumHeaderKey = null;
+    // 只有确实显示过专辑 header 才清，避免误清刚渲染的艺术家 header
+    if (_lastAlbumHeaderKey){ box.style.display='none'; box.innerHTML=''; _lastAlbumHeaderKey=null; }
     return;
   }
   const key = state.filterAlbum + '\u0000' + (state.filterArtist||'');
