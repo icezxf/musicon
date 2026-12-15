@@ -21,6 +21,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -1067,6 +1068,21 @@ func strField(m map[string]any, keys ...string) string {
 	return ""
 }
 
+// cleanTrackTitle 去掉文件名常见的前导噪音：曲目序号（01. / 01 - / 1、）、扩展名残留等
+func cleanTrackTitle(title string) string {
+	t := strings.TrimSpace(title)
+	// 01. / 01、/ 01 - / 01_ / (01) 等前导序号
+	patterns := []*regexp.Regexp{
+		regexp.MustCompile(`^\d{1,3}\s*[\.、\)]\s*`),
+		regexp.MustCompile(`^\d{1,3}\s*[-_]\s*`),
+		regexp.MustCompile(`^[（(]\d{1,3}[)）]\s*`),
+	}
+	for _, re := range patterns {
+		t = re.ReplaceAllString(t, "")
+	}
+	return strings.TrimSpace(t)
+}
+
 // ncmNorm 归一化：全角转半角、去掉括号内容、标点与空白，便于跨源比对
 func ncmNorm(s string) string {
 	repl := strings.NewReplacer("（", "(", "）", ")", "【", "[", "】", "]", "　", " ")
@@ -1221,8 +1237,14 @@ func (s *scanner) scrapeNCM(sg *song) bool {
 	if sg.Title == "" {
 		return false
 	}
-	for _, c := range ncmSearch(sg.Title) {
-		if ncmNorm(c.Name) == "" || ncmNorm(c.Name) != ncmNorm(sg.Title) {
+	// 文件名常带前导序号（"01.我们的田野.wma"），直接拿去搜索/比对会必不匹配。
+	// 清洗后的标题只用于匹配；命中后也写回去，让库里的标题更干净。
+	cleanTitle := cleanTrackTitle(sg.Title)
+	if cleanTitle == "" {
+		cleanTitle = sg.Title
+	}
+	for _, c := range ncmSearch(cleanTitle) {
+		if ncmNorm(c.Name) == "" || ncmNorm(c.Name) != ncmNorm(cleanTitle) {
 			continue
 		}
 		// 本地有艺术家就必须有交集；本地没有就认标题+时长
@@ -1235,6 +1257,11 @@ func (s *scanner) scrapeNCM(sg *song) bool {
 
 		d := ncmDetail(c)
 		changed := false
+		// 写回去掉序号的标题（前端按 title 搜索也更准）
+		if cleanTitle != sg.Title {
+			sg.Title = cleanTitle
+			changed = true
+		}
 		if sg.Artist == "" && d.Artist != "" {
 			sg.Artist = d.Artist
 			changed = true

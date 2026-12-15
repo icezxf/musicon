@@ -2625,8 +2625,14 @@ function playCurrent() {
   $('#pl-artist').textContent = s.artist || '—';
   updateNPMeta(s);
 
+  // 浏览器 <audio> 不支持 WMA/APE/FLAC(部分浏览器)：给出可执行的提示，而不是含糊的"播放失败"
+  const fmt = String(s.fmt || '').toUpperCase();
+  const unsupported = { WMA: true, APE: true, DSF: true, DFF: true };
+  if (unsupported[fmt]){
+    toast(fmt + ' 浏览器无法直接播放，请用音流 / Symfonium 等 Subsonic 客户端', 'err');
+  }
   audio.src = '/api/songs/' + encodeURIComponent(s.id) + '/stream';
-  audio.play().catch(() => toast('播放失败', 'err'));
+  audio.play().catch(() => toast(unsupported[fmt] ? (fmt + ' 需要外部播放器') : '播放失败', 'err'));
   $('#player-bar').classList.add('show');
   render();
   updatePlayIcon();
