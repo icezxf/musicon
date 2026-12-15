@@ -363,12 +363,14 @@ export async function qrPoll(env: Env, S: Settings, token: string, accountName: 
 
       // 独立部署：授权串写进 musicon 自己的 app_settings.storage_providers
       const authorization = btoa(unescape(encodeURIComponent(`pc:${phoneAcct}:${token2}`)));
-      const providerId = `d139-${accountName || phoneAcct}`;
+      // 防止调用方传入的名称已经带「移动云盘」前缀导致重复
+      const rawName = (accountName || phoneAcct).replace(/^移动云盘\s*/i, "").trim() || phoneAcct;
+      const providerId = `d139-${rawName}`;
       const list = S.providerList().filter((p) => p.id !== providerId);
       list.push({
         id: providerId,
         type: "139",
-        name: `移动云盘 ${accountName || phoneAcct}`,
+        name: `移动云盘 ${rawName}`,
         config: { authorization },
       });
       await S.set(env, "storage_providers", JSON.stringify(list));

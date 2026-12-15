@@ -353,25 +353,25 @@ input,select{font:inherit;color:inherit;background:none;border:0;outline:none}
   .brand-name{font-size:14px}
   .nav-section{padding:10px 8px}
   .nav-item{padding:11px 10px;font-size:14.5px}
-  .topbar{flex-wrap:wrap !important;padding:6px 8px !important;gap:5px !important}
-  /* 侧栏已去掉：标题不占位；搜索与筛选各占一整行，三等分不溢出 */
+  /* 顶栏压成一行：搜索弹 + 3 个筛选下拉，全部弹性，不换行 */
+  .topbar{flex-wrap:nowrap !important;padding:6px 8px !important;gap:5px !important;align-items:center}
   .topbar-title{display:none !important}
-  .search-box{flex:0 0 100% !important;min-width:0;max-width:none;height:32px;order:0}
-  .topbar-actions{flex:0 0 100% !important;order:1;gap:4px;
-    display:grid !important;grid-template-columns:repeat(3,minmax(0,1fr)) !important;overflow:hidden}
-  .topbar-actions .select{width:100%;min-width:0;height:30px;font-size:10.5px;
+  .search-box{flex:1 1 0 !important;min-width:96px;max-width:none;height:32px;order:0}
+  .topbar-actions{flex:0 1 auto !important;order:1;gap:3px;min-width:0;
+    display:grid !important;grid-template-columns:repeat(3,minmax(44px,78px)) !important;overflow:hidden}
+  .topbar-actions .select{width:100%;min-width:0;height:30px;font-size:10px;
     padding:0 2px;border-radius:5px;appearance:none;-webkit-appearance:none;
     background-image:none;text-align:center;overflow:hidden}
+  /* 工具栏压成一行：按钮不折字（white-space:nowrap + 不收缩），分页槽不抢宽度 */
   .toolbar{padding:4px 8px;gap:4px;flex-wrap:nowrap;align-items:center}
-  .sel-info{font-size:11px;flex:0 1 auto;white-space:nowrap}
+  .sel-info{font-size:10.5px;flex:0 1 auto;white-space:nowrap}
   .toolbar-actions{flex:1 1 auto;justify-content:flex-end;gap:3px;min-width:0}
-  .toolbar-actions .btn-ghost{padding:4px 5px;font-size:11px;min-height:30px}
+  .toolbar-actions .btn-ghost{white-space:nowrap;flex:0 0 auto;padding:4px 6px;font-size:11px;min-height:28px}
+  #pager-slot{width:auto;order:0;margin:0;flex:0 1 auto;min-width:0;overflow:hidden}
+  .pager{flex-wrap:nowrap;justify-content:flex-end}
   .pager button{min-width:22px;height:26px;padding:0 4px;font-size:10.5px}
   .pager .pg-info{display:none}
-  .sel-info{font-size:10.5px}
   .btn-ghost{padding:6px 10px;font-size:12.5px}
-  #pager-slot{width:100%;order:3;margin-top:6px}
-  .pager{flex-wrap:wrap;justify-content:center}
   .list-wrap{padding:0 8px 120px}
   /* 移动端：紧凑信息行（不是大卡片），一屏尽可能多显示歌曲。
      封面+标题+歌手+时长+播放压在一行 ≈48px；album/序号/音源让位隐藏。 */
@@ -682,6 +682,11 @@ body:not(.np-open) .list-wrap{padding-bottom:160px}
   .row{min-height:40px;padding-top:3px;padding-bottom:3px}
   .player{padding-top:3px;padding-bottom:3px}
 }
+
+.admin-tabs{display:none;gap:4px;align-items:center;padding:4px clamp(8px,1.5vw,16px);
+  border-bottom:1px solid var(--border);background:var(--bg);flex:0 0 auto;overflow-x:auto}
+.settings-page{padding:12px 0 16px;max-width:960px;margin:0 auto;width:100%}
+@media (max-width:768px){.settings-page{max-width:none;margin:0}}
 </style>
 </head>
 <body>
@@ -788,6 +793,12 @@ body:not(.np-open) .list-wrap{padding-bottom:160px}
       </div>
     </div>
 
+    <div class="admin-tabs" id="admin-tabs" style="display:none">
+      <button class="seg-btn" data-seg="settings" type="button">常规</button>
+      <button class="seg-btn" data-seg="tasks" type="button">任务中心</button>
+      <button class="seg-btn" data-seg="users" type="button">用户管理</button>
+    </div>
+
     <div class="list-wrap" id="view-songs">
       <div id="artist-header" style="display:none"></div>
       <div class="list-header">
@@ -842,12 +853,7 @@ body:not(.np-open) .list-wrap{padding-bottom:160px}
     </div>
 
     <div class="list-wrap" id="view-settings" style="display:none">
-      <div style="padding:12px 0 16px;max-width:860px">
-        <div class="settings-tabs" style="display:flex;gap:4px;margin-bottom:16px;border-bottom:1px solid var(--border);padding-bottom:8px">
-          <button class="seg-btn active" data-seg="settings" type="button">常规</button>
-          <button class="seg-btn" data-seg="tasks" type="button">任务中心</button>
-          <button class="seg-btn" data-seg="users" type="button">用户管理</button>
-        </div>
+      <div class="settings-page">
         <div style="display:flex;gap:12px;margin-bottom:20px">
           <button class="btn-ghost" id="btn-refresh-settings">刷新</button>
         </div>
@@ -1509,6 +1515,9 @@ function switchMainView(name){
   $('#view-tasks').style.display = name === 'tasks' ? '' : 'none';
   $('#view-users').style.display = name === 'users' ? '' : 'none';
   $('#view-settings').style.display = name === 'settings' ? '' : 'none';
+  // 设置/任务/用户共用的子标签条：三个视图都显示，别的视图隐藏
+  const adminTabs = $('#admin-tabs');
+  if (adminTabs) adminTabs.style.display = (name === 'settings' || name === 'tasks' || name === 'users') ? 'flex' : 'none';
   var navMap = {songs:'nav-all', artists:'nav-artists', albums:'nav-albums', tasks:'nav-tasks', users:'nav-users', settings:'nav-settings'};
   Object.keys(navMap).forEach(function(k){
     var el = document.getElementById(navMap[k]);
@@ -2444,13 +2453,7 @@ async function loadSettings(){
       + '<div style="font-size:13px;color:var(--muted);line-height:1.7">'
       + '元数据刮削已内置：扫描时自动直连网易云公开接口抓取标题、歌手、专辑、发行年、曲序与歌词，'
       + '无需另外部署 NCM 服务或 lxserver，也无需在这里配置地址。'
-      + '在线搜索使用的同一套内置音源，配置留空即可。'
-      + '</div></div>'
-      + renderFormSection('缓存与其他', [
-          { key: 'range_size_kb', label: 'Range 读取(KB)', value: st.range_size_kb, placeholder: '1024' },
-          { key: 'cache_ttl_min', label: '缓存 TTL(分钟)', value: st.cache_ttl_min, placeholder: '30' },
-          { key: 'cache_max_gb', label: '缓存上限(GB)', value: st.cache_max_gb, placeholder: '10' }
-        ], 'cache');
+      + '</div></div>';
 
     bindSourcesForm();
     bindStorageForm();
