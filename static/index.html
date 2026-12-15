@@ -400,6 +400,18 @@ input,select{font:inherit;color:inherit;background:none;border:0;outline:none}
   .actionbar-info{font-size:12.5px;flex:1}
   .actionbar-btns{gap:6px}
   .btn-primary,.btn-danger{padding:8px 12px;font-size:12.5px}
+  /* 底部导航：5 个 tab，固定在播放器上方 */
+  .bottom-nav{display:grid;grid-template-columns:repeat(5,1fr);position:absolute;bottom:0;left:0;right:0;
+    z-index:var(--z-nav);background:var(--bg);border-top:1px solid var(--border);
+    padding:4px 2px calc(4px + env(safe-area-inset-bottom,0px))}
+  .bn-item{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+    min-height:48px;padding:2px;background:none;border:0;color:var(--text-3);font-size:10.5px;cursor:pointer}
+  .bn-item svg{width:20px;height:20px}
+  .bn-item.active{color:var(--accent)}
+  .bn-item:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;border-radius:var(--r-sm)}
+  /* 有底部导航时，播放器上移一个 nav 高度 */
+  .player{bottom:56px}
+  body:not(.np-open) .list-wrap,body:not(.np-open) .view-settings{padding-bottom:150px}
   .player{padding:5px 8px;gap:6px;flex-wrap:nowrap}
   .player-info{flex:0 1 auto;min-width:0;gap:6px}
   .player-cover{width:30px;height:30px;border-radius:5px}
@@ -646,6 +658,18 @@ body.queue-open .np-bottom{padding-right:calc(60px + var(--queue-w))}
   .grid{grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:6px}
   .gcard-cover,.q-cover{border-radius:var(--r)}
 }
+
+/* ===== 底部导航（小屏）与歌单网格 ===== */
+.bottom-nav{display:none}
+.pl-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.pl-card{display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:var(--r);
+  background:var(--bg-2);border:1px solid var(--border);cursor:pointer;transition:border-color var(--dur-1) var(--ease-out)}
+.pl-card:hover{border-color:var(--accent-line)}
+.pl-card-name{font-size:14px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pl-card-meta{font-size:11.5px;color:var(--text-3)}
+.seg-btn{padding:6px 12px;border-radius:var(--r-sm);background:transparent;border:1px solid var(--border);
+  color:var(--text-2);font-size:13px;cursor:pointer;min-height:36px}
+.seg-btn.active{background:var(--accent-soft);border-color:var(--accent-line);color:var(--accent-h)}
 </style>
 </head>
 <body>
@@ -787,6 +811,12 @@ body.queue-open .np-bottom{padding-right:calc(60px + var(--queue-w))}
       <div id="albums-body"><div class="skeleton"><div class="sk-row"></div><div class="sk-row"></div></div></div>
     </div>
 
+    <div class="list-wrap" id="view-playlists" style="display:none">
+      <div style="padding:12px 0 16px">
+        <div class="pl-grid" id="playlists-grid"></div>
+      </div>
+    </div>
+
     <div class="list-wrap" id="view-tasks" style="display:none">
       <div style="display:flex;align-items:center;gap:12px;padding:12px 0 16px">
         <button class="btn-primary" id="btn-new-scan">+ 新建扫描</button>
@@ -807,6 +837,11 @@ body.queue-open .np-bottom{padding-right:calc(60px + var(--queue-w))}
 
     <div class="list-wrap" id="view-settings" style="display:none">
       <div style="padding:12px 0 16px;max-width:860px">
+        <div class="settings-tabs" style="display:flex;gap:4px;margin-bottom:16px;border-bottom:1px solid var(--border);padding-bottom:8px">
+          <button class="seg-btn active" data-seg="settings" type="button">常规</button>
+          <button class="seg-btn" data-seg="tasks" type="button">任务中心</button>
+          <button class="seg-btn" data-seg="users" type="button">用户管理</button>
+        </div>
         <div style="display:flex;gap:12px;margin-bottom:20px">
           <button class="btn-ghost" id="btn-refresh-settings">刷新</button>
         </div>
@@ -863,6 +898,23 @@ body.queue-open .np-bottom{padding-right:calc(60px + var(--queue-w))}
         </button>
       </div>
     </div>
+    <nav class="bottom-nav" id="bottom-nav" aria-label="主导航">
+      <button type="button" class="bn-item active" data-view="songs">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+        <span>歌曲</span></button>
+      <button type="button" class="bn-item" data-view="artists">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        <span>艺术家</span></button>
+      <button type="button" class="bn-item" data-view="albums">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="1"/></svg>
+        <span>专辑</span></button>
+      <button type="button" class="bn-item" data-view="playlists">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+        <span>歌单</span></button>
+      <button type="button" class="bn-item" data-view="settings">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        <span>设置</span></button>
+    </nav>
   </main>
 </div>
 
@@ -1378,6 +1430,22 @@ function updateCounters(){
   if (btnAddSongs) btnAddSongs.style.display = inPl && canEdit ? '' : 'none';
 }
 
+/** 底部「歌单」tab 的卡片网格；点卡片进歌单详情（仍高亮歌单 tab） */
+function renderPlaylistGrid(){
+  const box = $('#playlists-grid');
+  if (!box) return;
+  if (!state.playlists.length){ box.innerHTML = '<div class="empty"><div class="empty-title">还没有歌单</div><div class="empty-sub">在侧边栏或歌曲页创建一个吧</div></div>'; return; }
+  box.innerHTML = state.playlists.map(function(p){
+    return '<div class="pl-card" data-pl-id="' + esc(p.id) + '">'
+      + '<div class="pl-card-name">' + esc(p.name || '(未命名)') + '</div>'
+      + '<div class="pl-card-meta">' + (p.song_count || 0) + ' 首 · ' + esc(p.owner || '') + '</div>'
+      + '</div>';
+  }).join('');
+  box.querySelectorAll('.pl-card').forEach(function(c){
+    c.addEventListener('click', function(){ selectPlaylist(c.dataset.plId, true); });
+  });
+}
+
 function renderSidebar(){
   $('#nav-all').classList.toggle('active', state.mainView === 'songs' && (state.view === 'all' || state.view === 'artist'));
   $('#count-all').textContent = state.songs.length;
@@ -1436,6 +1504,7 @@ function setViewTitle(){
   else if (state.mainView === 'settings'){ $('#view-title').textContent = '设置'; $('#toolbar').style.display = 'none'; $('#search-wrap').style.display = 'none'; }
   else if (state.mainView === 'artists'){ $('#view-title').textContent = '艺术家'; $('#toolbar').style.display = 'none'; $('#search-wrap').style.display = 'none'; }
   else if (state.mainView === 'albums'){ $('#view-title').textContent = '专辑'; $('#toolbar').style.display = 'none'; $('#search-wrap').style.display = 'none'; }
+  else if (state.mainView === 'playlists'){ $('#view-title').textContent = '歌单'; $('#toolbar').style.display = 'none'; $('#search-wrap').style.display = 'none'; }
   else {
     $('#toolbar').style.display = '';
     $('#search-wrap').style.display = '';
@@ -1455,6 +1524,7 @@ function switchMainView(name){
   $('#view-songs').style.display = name === 'songs' ? '' : 'none';
   if ($('#view-artists')) $('#view-artists').style.display = name === 'artists' ? '' : 'none';
   if ($('#view-albums')) $('#view-albums').style.display = name === 'albums' ? '' : 'none';
+  if ($('#view-playlists')) $('#view-playlists').style.display = name === 'playlists' ? '' : 'none';
   $('#view-tasks').style.display = name === 'tasks' ? '' : 'none';
   $('#view-users').style.display = name === 'users' ? '' : 'none';
   $('#view-settings').style.display = name === 'settings' ? '' : 'none';
@@ -1463,6 +1533,13 @@ function switchMainView(name){
     var el = document.getElementById(navMap[k]);
     if (el) el.classList.toggle('active', k === name);
   });
+  // 底部 tab 高亮：tasks/users 归入「设置」
+  var bnTarget = (name === 'tasks' || name === 'users') ? 'settings' : name;
+  $$('#bottom-nav .bn-item').forEach(function(b){ b.classList.toggle('active', b.dataset.view === bnTarget); });
+  // 设置页子标签跟随（从侧边栏进任务/用户时也要正确高亮）
+  if (name === 'tasks' || name === 'users' || name === 'settings'){
+    $$('.seg-btn').forEach(function(x){ x.classList.toggle('active', x.dataset.seg === name); });
+  }
   if (name !== 'songs'){ $$('#pl-list .nav-item').forEach(x => x.classList.remove('active')); }
   $('#actionbar').classList.toggle('show', state.selected.size > 0 && name === 'songs');
   setViewTitle();
@@ -1471,6 +1548,7 @@ function switchMainView(name){
   if (name === 'settings') loadSettings();
   if (name === 'artists' && typeof renderArtists === 'function') renderArtists();
   if (name === 'albums' && typeof renderAlbums === 'function') renderAlbums();
+  if (name === 'playlists' && typeof renderPlaylistGrid === 'function') renderPlaylistGrid();
   saveUIState();
 }
 
@@ -1525,8 +1603,12 @@ async function loadPlaylistTracks(plId){
   } catch (e){ state.playlistTracks = []; toast('加载歌单失败：' + e.message, 'err'); }
 }
 
-async function selectPlaylist(plId){
+async function selectPlaylist(plId, fromTab){
   switchMainView('songs');
+  // 从底部「歌单」tab 点进具体歌单时，底部高亮仍留在歌单；侧边栏进入则归歌曲
+  if (fromTab){
+    $$('#bottom-nav .bn-item').forEach(function(b){ b.classList.toggle('active', b.dataset.view === 'playlists'); });
+  }
   state.activePlaylistId = plId;
   state.view = 'playlist';
   state.filterArtist = null; state.filterAlbum = null;
@@ -3038,6 +3120,25 @@ audio.addEventListener('ended', () => { playNext(true); });
 restorePlayerState();
 
 // ==================== 列表 / 视图事件 ====================
+
+// 底部导航：歌曲/艺术家/专辑/歌单/设置
+$$('#bottom-nav .bn-item').forEach(function(b){
+  b.addEventListener('click', function(){
+    const v = b.dataset.view;
+    if (v === 'settings'){ switchMainView('settings'); }
+    else if (v === 'songs'){ selectAllView(); }
+    else { state.filterArtist = null; state.filterAlbum = null; _lastArtistHeaderName = null; switchMainView(v); }
+  });
+});
+// 设置页子标签：常规 / 任务中心 / 用户管理
+$$('.seg-btn').forEach(function(b){
+  b.addEventListener('click', function(){
+    $$('.seg-btn').forEach(function(x){ x.classList.toggle('active', x === b); });
+    const seg = b.dataset.seg;
+    if (seg === 'settings') switchMainView('settings');
+    else switchMainView(seg); // tasks / users 复用原视图与全部功能
+  });
+});
 
 $('#nav-all').addEventListener('click', selectAllView);
 if ($('#nav-artists')) $('#nav-artists').addEventListener('click', function(){ state.filterArtist = null; _lastArtistHeaderName = null; switchMainView('artists'); });
