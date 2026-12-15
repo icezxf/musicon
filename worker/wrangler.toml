@@ -1,0 +1,38 @@
+name = "musicon"
+main = "src/index.ts"
+compatibility_date = "2026-01-01"
+
+# 前端原样托管：worker/build 时由 scripts/sync-static.mjs 把 ../static/index.html 拷进 public/
+[assets]
+directory = "./public"
+binding = "ASSETS"
+
+[observability]
+enabled = true
+
+# 国内直连可用：走自己的域名（workers.dev 在国内被 DNS 污染）
+[[routes]]
+pattern = "musicon.icefire000.eu.org"
+custom_domain = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "musicon"
+database_id = "8f3e089b-2ffb-41ea-bcde-5cd1da7dcb91"
+
+[[r2_buckets]]
+binding = "COVERS"
+bucket_name = "musicon-covers"
+
+[vars]
+# 首次启动创建的管理员账号；WEB_PASS 建议用 `wrangler secret put WEB_PASS` 覆盖
+WEB_USER = "admin"
+GH_REPO = "icezxf/musicon"
+GH_WORKFLOW = "scan.yml"
+GH_REF = "cc"
+
+# secret（wrangler secret put）：
+#   WEB_PASS       管理员密码
+#   INGEST_TOKEN   Actions 回写用的共享密钥（必填）
+#   GH_TOKEN       可选，让 /api/scan 直接触发扫描 workflow
+#   GH_REPO        可选，形如 icezxf/musicon
