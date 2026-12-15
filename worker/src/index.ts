@@ -22,8 +22,9 @@ export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
     const p = normPath(url.pathname);
+    const t0 = Date.now();
     try {
-      return await route(req, env, url, p);
+      return await route(req, env, url, p, t0);
     } catch (e) {
       console.error("[worker] unhandled", p, e);
       const msg = String((e as Error)?.message ?? e);
@@ -36,11 +37,11 @@ export default {
 };
 
 /** 客户端协议诊断日志：只记录路径/参数名/鉴权有无/状态/简介长度，绝不记录密码和 token 值 */
-async function logClient(env: Env, req: Request, url: URL, protocol: string, resp: Response): Promise<void> {
+async function logClient(env: Env, req: Request, url: URL, protocol: string, resp: Response, t0 = Date.now()): Promise<void> {
   try {
     const p = url.pathname;
-    // 高频且无诊断价值的请求不记（音频流、封面图、静态资源）
-    if (/\/(stream|cover|download|rest\/getCoverArt|rest\/stream)/i.test(p)) return;
+    // 封面图不记；音频流记（带耗时/跳转主机，诊断播放慢）
+    if (/\/(cover|rest\/getCoverArt)/i.test(p)) return;
     const secret = new Set(["p", "t", "s", "token", "password", "pass", "encSecKey", "params"]);
     const pairs: string[] = [];
     url.searchParams.forEach((v, k) => {
@@ -63,7 +64,14 @@ async function logClient(env: Env, req: Request, url: URL, protocol: string, res
     for (const name of ["authorization", "x-nd-authorization", "x-nd-client-unique-id", "cookie", "x-api-key"]) {
       if (req.headers.get(name)) hdr.push(name);
     }
-    const note = `ua=${ua} hdr=${hdr.join(",")}`.slice(0, 200);
+    let extra = "";
+    if (/stream/i.test(p)) {
+      let locHost = "";
+      try { locHost = new URL(resp.headers.get("location") || "").host; } catch { /* ignore */ }
+      const rg = req.headers.get("range") ? "y" : "n";
+      extra = ` ms=${Date.now() - t0} loc=${locHost} range=${rg}`;
+    }
+    const note = `ua=${ua} hdr=${hdr.join(",")}${extra}`.slice(0, 200);
     const ins = await env.DB.prepare(
       "INSERT INTO client_log(protocol,method,path,query,has_subsonic_auth,has_nd_auth,status,bio_len,note) VALUES(?,?,?,?,?,?,?,?,?)",
     ).bind(protocol, req.method, p.slice(0, 300), query, hasSub ? 1 : 0, hasNd ? 1 : 0, resp.status, bioLen, note.slice(0, 200)).run();
@@ -103,7 +111,7 @@ function normPath(pathname: string): string {
   return p === "" ? "/" : p;
 }
 
-async function route(req: Request, env: Env, url: URL, p: string): Promise<Response> {
+async function route(req: Request, env: Env, url: URL, p: string, t0 = Date.now()): Promise<Response> {
   if (p === "/health") {
     return new Response("ok", { headers: { "content-type": "text/plain; charset=utf-8" } });
   }
@@ -124,7 +132,7 @@ async function route(req: Request, env: Env, url: URL, p: string): Promise<Respo
   if (p === "/rest" || p.startsWith("/rest/")) {
     const S = await Settings.load(env);
     const resp = await handleSubsonic(req, env, S, p);
-    await logClient(env, req, url, "subsonic", resp);
+    await logClient(env, req, url, "subsonic", resp, t0);
     return resp;
   }
 
@@ -134,7 +142,7 @@ async function route(req: Request, env: Env, url: URL, p: string): Promise<Respo
     const S = await Settings.load(env);
     const nd = await handleNavidrome(req, env, S, p);
     if (nd) {
-      await logClient(env, req, url, "navidrome", nd);
+      await logClient(env, req, url, "navidrome", nd, t0);
       return nd;
     }
   }

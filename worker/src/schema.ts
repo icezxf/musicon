@@ -152,6 +152,13 @@ CREATE TABLE IF NOT EXISTS nd_sessions (
   expires_at TEXT NOT NULL
 );
 
+-- 139 个人云 host 缓存（路由发现 qryRoutePolicy 一次 0.6~1.7 秒）
+CREATE TABLE IF NOT EXISTS drive139_host (
+  account TEXT PRIMARY KEY,
+  host TEXT NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
 -- 139 直链与路径→fileId 缓存：避免每次播放都逐级列目录（实测 5~19 秒）
 CREATE TABLE IF NOT EXISTS drive139_cache (
   provider TEXT NOT NULL,

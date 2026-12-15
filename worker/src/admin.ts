@@ -1,4 +1,5 @@
-import { clearArtistCache, createScanTask, gcAll, pruneSongs, saveArtist, setTaskProgress, setTaskStatus, songIndex, upsertSongs } from "./db";
+import { clearArtistCache, createScanTask, gcAll, listSources, pruneSongs, saveArtist, setTaskProgress, setTaskStatus, songIndex, upsertSongs } from "./db";
+import { Drive139 } from "./drive139";
 import { checkIngestToken } from "./auth";
 import { SCHEMA } from "./schema";
 import { Settings } from "./settings";
@@ -196,6 +197,45 @@ export async function handleAdmin(req: Request, env: Env, url: URL, p: string): 
   }
 
   // 全面 GC：孤儿歌单曲目、旧任务、旧播放历史、过期会话、无引用歌手缓存、R2 孤儿封面
+  if (p === "/admin/warm139" && req.method === "POST") {
+    const S = await Settings.load(env);
+    const body = (await req.json().catch(() => ({}))) as { paths?: { provider?: string; path?: string }[] };
+    const targets: { provider: string; path: string }[] = [];
+    if (Array.isArray(body.paths) && body.paths.length) {
+      for (const x of body.paths) if (x?.provider && x?.path) targets.push({ provider: x.provider, path: x.path });
+    } else {
+      for (const src of await listSources(env)) {
+        for (const x of ((src.paths as Array<Record<string, unknown>>) || [])) {
+          const pid = String(x.provider_id || "");
+          const pth = String(x.path || "");
+          if (pid && pth && S.providerType(pid) === "139") targets.push({ provider: pid, path: pth });
+        }
+      }
+    }
+    const results: Record<string, unknown>[] = [];
+    for (const t of targets) {
+      try {
+        const count = await new Drive139(env, S, t.provider).warmFolder(t.path);
+        results.push({ ...t, count });
+      } catch (e) {
+        results.push({ ...t, error: String((e as Error)?.message ?? e) });
+      }
+    }
+    return json({ results });
+  }
+
+  if (p === "/admin/logs" && req.method === "GET") {
+    const limit = Math.min(Math.max(Number(url.searchParams.get("limit") || 100), 1), 500);
+    const rows = await env.DB.prepare(
+      "SELECT id,created_at,protocol,method,path,query,has_subsonic_auth AS sub_auth,has_nd_auth AS nd_auth,status,bio_len,note FROM client_log ORDER BY id DESC LIMIT ?",
+    ).bind(limit).all();
+    return json({ logs: rows.results || [] });
+  }
+  if (p === "/admin/logs" && req.method === "DELETE") {
+    await env.DB.prepare("DELETE FROM client_log").run();
+    return json({ ok: true });
+  }
+
   if (p === "/admin/gc" && (req.method === "POST" || req.method === "GET")) {
     try {
       return json({ ok: true, ...(await gcAll(env)) });

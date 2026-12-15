@@ -176,6 +176,15 @@ export class Drive139 {
   private async personalHost(ctx: Ctx): Promise<string | null> {
     const cached = hostCache.get(ctx.account);
     if (cached && Date.now() - cached.at < 10 * 60 * 1000) return cached.host;
+    // D1 全局缓存（不同 isolate 各自的内存缓存经常冷）
+    try {
+      const row = await this.env.DB.prepare("SELECT host, updated_at FROM drive139_host WHERE account=?")
+        .bind(ctx.account).first<{ host: string; updated_at: number }>();
+      if (row?.host && Date.now() - Number(row.updated_at || 0) < 12 * 3600 * 1000) {
+        hostCache.set(ctx.account, { host: row.host, at: Date.now() });
+        return row.host;
+      }
+    } catch { /* 表不存在忽略 */ }
     const j = await this.signed(ctx, ROUTE_URL, {
       userInfo: { userType: 1, accountType: 1, accountName: ctx.account },
       modAddrType: 1,
@@ -186,6 +195,11 @@ export class Drive139 {
         const host = String(item.httpsUrl || item.httpUrl || "").replace(/\/+$/, "");
         if (host) {
           hostCache.set(ctx.account, { host, at: Date.now() });
+          try {
+            await this.env.DB.prepare(
+              "INSERT INTO drive139_host(account,host,updated_at) VALUES(?,?,?) ON CONFLICT(account) DO UPDATE SET host=excluded.host, updated_at=excluded.updated_at",
+            ).bind(ctx.account, host, Date.now()).run();
+          } catch { /* ignore */ }
           return host;
         }
       }
@@ -298,6 +312,55 @@ export class Drive139 {
     return out;
   }
 
+  /** 预填 fileId 缓存：对某个目录列一次（递归 2 层），把 path→fileId 写进 drive139_cache */
+  async warmFolder(folder: string, depth = 2): Promise<number> {
+    const ctx = await this.makeCtx();
+    if (!ctx) throw new Error("139 未授权");
+    const host = await this.personalHost(ctx);
+    if (!host) throw new Error("139 路由发现失败");
+    const folderId = folder === "" || folder === "/" ? "/" : await this.pathToFileId(ctx, folder);
+    if (!folderId) throw new Error(`139 找不到路径: ${folder}`);
+    const now = Date.now();
+    let count = 0;
+    const dirs: { path: string; id: string; d: number }[] = [{ path: folder.replace(/\/+$/, ""), id: folderId, d: depth }];
+    while (dirs.length) {
+      const cur = dirs.pop()!;
+      let cursor = "";
+      for (let page = 0; page < 50; page++) {
+        const j = await this.signed(ctx, `${host}/file/list`, {
+          imageThumbnailStyleList: ["Small", "Large"],
+          orderBy: "updated_at",
+          orderDirection: "DESC",
+          pageInfo: { pageCursor: cursor, pageSize: 100 },
+          parentFileId: cur.id,
+        });
+        if (j?.code === "AUTH_EXPIRED") break;
+        const items = (j?.data?.items as Array<Record<string, unknown>>) || [];
+        for (const it of items) {
+          const name = String(it.name || it.catalogName || "");
+          const id = String(it.fileId || it.catalogId || "");
+          if (!name || !id) continue;
+          const full = cur.path + "/" + name;
+          if (String(it.type || "").toLowerCase() === "folder") {
+            if (cur.d > 0) dirs.push({ path: full, id, d: cur.d - 1 });
+            continue;
+          }
+          try {
+            await this.env.DB.prepare(
+              `INSERT INTO drive139_cache(provider,path,file_id,file_at) VALUES(?,?,?,?)
+               ON CONFLICT(provider,path) DO UPDATE SET file_id=excluded.file_id, file_at=excluded.file_at`,
+            ).bind(this.providerId, full, id, now).run();
+            count++;
+          } catch { /* ignore */ }
+        }
+        cursor = String(j?.data?.nextPageCursor || "");
+        if (!cursor) break;
+        await sleep(OP_DELAY_MS);
+      }
+    }
+    return count;
+  }
+
   async url(path: string): Promise<string> {
     const now = Date.now();
     // 缓存：139 直链带 X-Amz-Expires（实测 900s）；路径→fileId 基本不变
@@ -311,19 +374,33 @@ export class Drive139 {
     } catch { /* 表还没建就忽略 */ }
     if (cached?.url && Number(cached.url_expires || 0) > now + 30_000) return cached.url;
 
+    const tA = Date.now();
     const ctx = await this.makeCtx();
     if (!ctx) throw new Error("139 未授权（settings.storage_providers 里缺 authorization）");
+    const tB = Date.now();
     const host = await this.personalHost(ctx);
+    const tC = Date.now();
     if (!host) throw new Error("139 路由发现失败（qryRoutePolicy 没返回 personal host）");
     let fileId = "";
+    let fileHit = false;
     if (cached?.file_id && now - Number(cached.file_at || 0) < 7 * 24 * 3600 * 1000) {
       fileId = cached.file_id;
+      fileHit = true;
     }
     if (!fileId) {
       fileId = (await this.pathToFileId(ctx, path)) || "";
       if (!fileId) throw new Error(`139 找不到路径: ${path}`);
     }
+    const tD = Date.now();
     const j = await this.signed(ctx, `${host}/file/getDownloadUrl`, { fileId });
+    const tE = Date.now();
+    const timing = `ctx=${tB - tA} host=${tC - tB} fileId=${tD - tC}(hit=${fileHit}) dlUrl=${tE - tD} cached=${cached?.url ? "url-row" : "none"}`;
+    console.log(`[139] ms: ${timing} path=${path}`);
+    try {
+      await this.env.DB.prepare(
+        "INSERT INTO client_log(protocol,method,path,query,status,note) VALUES('139','GET',?,?,0,?)",
+      ).bind(path.slice(0, 300), "", timing.slice(0, 240)).run();
+    } catch { /* ignore */ }
     if (j?.code === "AUTH_EXPIRED") {
       await this.refresh();
       throw new Error("139 令牌已过期，已尝试刷新，请重试");
