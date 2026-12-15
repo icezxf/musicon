@@ -1686,13 +1686,26 @@ export async function handleSubsonic(req: Request, env: Env, S: Settings, p: str
   if (method === "getCoverArt") return await getCoverArt(ctx);
   if (method === "getArtistImage") return await getArtistImage(ctx);
 
+  // 兼容 Navidrome 协议客户端：它可能带 x-nd-authorization 而非 Subsonic 的 u/p/t/s
+  // （音流用 Navidrome 连接时，取简介走 /rest/getArtistInfo，只带 nd token）
+  let ndUser = "";
+  const ndHeader = ctx.req.headers.get("x-nd-authorization") || "";
+  if (!u && ndHeader.startsWith("Bearer ")) {
+    const tok = ndHeader.slice("Bearer ".length);
+    const row = await env.DB.prepare("SELECT username, expires_at FROM nd_sessions WHERE token=?")
+      .bind(tok).first<{ username: string; expires_at: string }>();
+    if (row && !(Number.isNaN(Date.parse(row.expires_at)) || Date.parse(row.expires_at) <= Date.now())) {
+      ndUser = row.username;
+    }
+  }
+
   if (method === "ping") {
     // ping 没传 u 时放行，方便客户端探测服务
-    if (u && !(await verifySubsonic(env, u, pw, t, s))) return writeErr(ctx, 40, "Wrong username or password");
-  } else if (!(await verifySubsonic(env, u, pw, t, s))) {
+    if (u && !(await verifySubsonic(env, u, pw, t, s)) && !ndUser) return writeErr(ctx, 40, "Wrong username or password");
+  } else if (!ndUser && !(await verifySubsonic(env, u, pw, t, s))) {
     return writeErr(ctx, 40, "Wrong username or password");
   }
-  const user = u;
+  const user = u || ndUser;
 
   switch (method) {
     case "ping":
