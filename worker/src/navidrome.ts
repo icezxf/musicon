@@ -36,7 +36,7 @@ import {
 import { ncmArtistDetailByName } from "./ncm-direct";
 import type { Settings } from "./settings";
 import type { Env, SongRow } from "./types";
-import { json, num, shortId, timingSafeEqual } from "./util";
+import { fetchT, json, num, shortId, timingSafeEqual } from "./util";
 
 /** 本模块负责的一级路径；其余一律返回 null 交回主控 */
 const OWNED: ReadonlySet<string> = new Set([
@@ -531,7 +531,40 @@ async function handleCover(env: Env, url: URL, sub: string, user: string): Promi
   const songs = await visibleSongs(env, user);
   const file = coverFileNameFor(songs, id);
   // Go 版缺封面时回一张 1x1 PNG（clients 显示占位而不是碎图）
-  if (!file) return defaultCover();
+  if (!file) {
+    // 歌手头像：客户端用 artist 的 coverArt（md5 歌手名）来调 /api/cover/<id>
+    const clean = trimPrefix(id, "ar-");
+    let artistName = "";
+    for (const s of songs) {
+      const nm = splitArtists(cleanSongMeta(s).artist).find((n) => genID(n) === clean);
+      if (nm) { artistName = nm; break; }
+    }
+    if (artistName) {
+      let pic = "";
+      try { pic = (await loadArtist(env, artistName))?.pic || ""; } catch { /* ignore */ }
+      if (!pic) {
+        try {
+          const d = await ncmArtistDetailByName(artistName);
+          if (d.bio || d.pic) await saveArtist(env, artistName, d.pic, d.bio, "wy-weapi");
+          pic = d.pic;
+        } catch { /* ignore */ }
+      }
+      if (pic) {
+        try {
+          const r = await fetchT(pic, { headers: { referer: "https://music.163.com/", "user-agent": "Mozilla/5.0" } }, 15000);
+          if (r.ok) {
+            return new Response(r.body, {
+              headers: {
+                "content-type": r.headers.get("content-type") || "image/jpeg",
+                "cache-control": "public, max-age=86400",
+              },
+            });
+          }
+        } catch { /* 回默认封面 */ }
+      }
+    }
+    return defaultCover();
+  }
 
   // R2 里只有 96/500 两档缩略图 + 原图，封面图本身按 <sha1>.jpg 存
   const tier = size > 0 && size <= 96 ? "96" : "500";

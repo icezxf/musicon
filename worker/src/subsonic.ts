@@ -695,7 +695,7 @@ async function getCoverArt(ctx: Ctx): Promise<Response> {
     }
   }
 
-  if (typ === "artist") return await artistCover(ctx, "", id, size);
+  if (typ === "artist") return await artistCover(ctx, "admin", id, size);
 
   // 兼容旧逻辑：id 可能是歌曲 id / al- / 专辑 md5
   for (const s of songs) {
@@ -707,6 +707,12 @@ async function getCoverArt(ctx: Ctx): Promise<Response> {
       const r = await coverOf(ctx, s, size);
       if (r) return r;
     }
+  }
+
+  // 歌手头像：客户端可能拿 artist 的 coverArt（32位 md5）来调 getCoverArt
+  if (/^[0-9a-f]{32}$/i.test(id)) {
+    const r = await artistCover(ctx, "admin", "ar-" + id, size);
+    if (r.status !== 404) return r;
   }
   return notFound("cover not found");
 }
