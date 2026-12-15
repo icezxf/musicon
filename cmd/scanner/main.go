@@ -547,7 +547,13 @@ func (s *scanner) storage(providerID string) (lister, error) {
 	s.mu.Unlock()
 
 	var l lister
-	if s.kindOf(providerID) == "alist" {
+	kind, known := s.kinds[providerID]
+	if !known {
+		// 失效的 provider（改名/删除）不能默默当 AList 扫——那样只会报"AList 未配置"，
+		// 前端和任务列表都看不出到底哪个网盘坏了。
+		return nil, fmt.Errorf("音源引用的网盘 %q 已不存在（可能改名或删除），请在音源设置里重新选择 Provider", providerID)
+	}
+	if kind == "alist" {
 		cfg, err := alistCfgFromSettings(s.settings, providerID)
 		if err != nil {
 			return nil, err

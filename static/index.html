@@ -2185,12 +2185,17 @@ function renderEditingPaths(){
     return;
   }
   const providers = getProviderOptions();
-  const providerOpts = providers.map(p => '<option value="' + esc(p.id) + '">' + esc(p.name || p.id) + '</option>').join('');
+  const validIds = new Set(providers.map(p => p.id));
+  let providerOpts = providers.map(p => '<option value="' + esc(p.id) + '">' + esc(p.name || p.id) + '</option>').join('');
   box.innerHTML = state.editingSourcePaths.map((sp, i) => {
+    const broken = sp.provider_id && !validIds.has(sp.provider_id);
+    const opts = broken
+      ? '<option value="' + esc(sp.provider_id) + '">⚠ 已失效: ' + esc(sp.provider_id) + '</option>' + providerOpts
+      : providerOpts;
     return '<div class="path-row" data-idx="' + i + '">'
       + '<div class="field" style="flex:0 0 140px">'
-      +   '<div class="lbl">Provider</div>'
-      +   '<select data-field="provider_id">' + providerOpts + '</select>'
+      +   '<div class="lbl">Provider' + (broken ? ' <span style="color:var(--danger)">⚠</span>' : '') + '</div>'
+      +   '<select data-field="provider_id"' + (broken ? ' style="border-color:var(--danger)"' : '') + '>' + opts + '</select>'
       + '</div>'
       + '<div class="field">'
       +   '<div class="lbl">目录路径</div>'
@@ -3194,6 +3199,12 @@ $('#src-submit').addEventListener('click', async function(){
     if (pid && path) paths.push({ provider_id: pid, path: path });
   });
   if (!paths.length){ toast('至少需要一条有效路径', 'err'); return; }
+  const validIds = new Set(getProviderOptions().map(p => p.id));
+  const broken = paths.filter(p => !validIds.has(p.provider_id));
+  if (broken.length){
+    toast('有 ' + broken.length + ' 条路径指向已失效的网盘（Provider 被改名或删除），请在下拉里重新选择', 'err');
+    return;
+  }
   try {
     if (id){
       await api('/api/sources/' + encodeURIComponent(id), {
