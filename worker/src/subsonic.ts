@@ -1394,21 +1394,24 @@ async function getArtistInfo(ctx: Ctx, user: string, key: string): Promise<Respo
   let hasPic = false;
 
   if (name && name !== id) {
+    // 优先读扫描器刮削缓存（含简介/头像），客户端详情不该是空的
     try {
-      const d = await ncmClient(ctx.env, ctx.S).getArtistDetail(name);
-      bio = d.bio;
-      hasPic = !!d.pic;
-    } catch {
-      /* NCM 不可用 */
+      const cached = await DB.loadArtist(ctx.env, name);
+      if (cached) { bio = cached.bio || ""; hasPic = !!cached.pic; }
+    } catch { /* 缓存不可用 */ }
+    if (!bio || !hasPic) {
+      try {
+        const d = await ncmClient(ctx.env, ctx.S).getArtistDetail(name);
+        if (!bio) bio = d.bio;
+        if (!hasPic) hasPic = !!d.pic;
+      } catch { /* NCM 不可用 */ }
     }
     if (!bio && !hasPic) {
       try {
         const d = await lxSingerDetail(ctx.env, ctx.S, name);
         bio = d.bio;
         hasPic = !!d.pic;
-      } catch {
-        /* 洛雪也拿不到 */
-      }
+      } catch { /* 洛雪也拿不到 */ }
     }
   }
   if (hasPic) imgURL = `${base}/rest/getArtistImage?id=${encodeURIComponent(id)}`;

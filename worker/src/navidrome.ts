@@ -25,6 +25,7 @@ import {
   getPlaylist,
   getPlaylistSongs,
   getSong,
+  loadArtist,
   getUserPassword,
   getUserRole,
   listPlaylists,
@@ -802,10 +803,20 @@ async function getArtistDetail(env: Env, id: string, user: string): Promise<Resp
   }
   if (!artistName) artistName = "未知歌手";
 
+  // 读扫描器刮削缓存（bio/头像），客户端详情要用
+  let bio = "";
+  let pic = "";
+  try {
+    const cached = await loadArtist(env, artistName);
+    if (cached) { bio = cached.bio || ""; pic = cached.pic || ""; }
+  } catch { /* 缓存不可用 */ }
+  const imgURL = pic && /^https?:\/\//i.test(pic) ? pic : "";
+
   const favArtists = await favoriteIDs(env, user, "artist");
   const isFav = favArtists.has(searchID);
 
   return json({
+    bio,
     playCount: 0,
     playDate: ZERO_TIME,
     rating: 0,
@@ -821,9 +832,9 @@ async function getArtistDetail(env: Env, id: string, user: string): Promise<Resp
     orderArtistName: artistName,
     size: totalSize,
     mbzArtistId: "",
-    smallImageUrl: "",
-    mediumImageUrl: "",
-    largeImageUrl: "",
+    smallImageUrl: imgURL,
+    mediumImageUrl: imgURL,
+    largeImageUrl: imgURL,
     externalUrl: "",
     externalInfoUpdatedAt: GO_ZERO_TIME,
   });
@@ -946,10 +957,14 @@ async function getAlbumDetail(env: Env, id: string, user: string): Promise<Respo
   let songCount = 0;
   let totalDur = 0;
   let totalSize = 0;
+  let company = "";
+  let description = "";
 
   for (const s of songs) {
     const meta = cleanSongMeta(s);
     if (genID(`${meta.album}|${meta.artist}`) !== searchID) continue;
+    if (!company && s.company) company = s.company;
+    if (!description && s.album_description) description = s.album_description;
     const nowStr = nowRFC3339();
     if (outAlbum === null) {
       const arID = genID(primaryArtist(meta.artist));
@@ -966,6 +981,8 @@ async function getAlbumDetail(env: Env, id: string, user: string): Promise<Respo
         maxYear: s.year,
         minYear: s.year,
         date: safeAlbumDate(s.year),
+        description,
+        company,
         maxOriginalYear: 0,
         minOriginalYear: 0,
         releases: 1,
