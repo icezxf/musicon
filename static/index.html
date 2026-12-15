@@ -336,16 +336,22 @@ input,select{font:inherit;color:inherit;background:none;border:0;outline:none}
   .brand-name{font-size:14px}
   .nav-section{padding:10px 8px}
   .nav-item{padding:11px 10px;font-size:14.5px}
-  .topbar{padding:8px 10px 6px;gap:6px;flex-wrap:wrap}
-  /* 第一行：菜单 + 标题 + 搜索；第二行：筛选/操作 */
-  .topbar-title{font-size:15px;flex:0 1 auto;max-width:42%;margin:0;order:-2;
-    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .search-box{flex:1 1 auto;min-width:110px;max-width:none;height:34px;order:-1}
-  .topbar-actions{flex:1 1 100%;order:1;gap:5px}
-  .topbar-actions .select{flex:1;height:32px;font-size:12px;padding-left:8px}
-  .toolbar{padding:6px 10px;gap:6px;flex-wrap:wrap}
-  .sel-info{font-size:12px;flex:1 1 auto}
-  .toolbar-actions{flex:1 1 auto;justify-content:flex-end;gap:4px}
+  .topbar{flex-wrap:wrap !important;padding:6px 8px !important;gap:5px !important}
+  /* 侧栏已去掉：标题不占位；搜索与筛选各占一整行，三等分不溢出 */
+  .topbar-title{display:none !important}
+  .search-box{flex:0 0 100% !important;min-width:0;max-width:none;height:32px;order:0}
+  .topbar-actions{flex:0 0 100% !important;order:1;gap:4px;
+    display:grid !important;grid-template-columns:repeat(3,minmax(0,1fr)) !important;overflow:hidden}
+  .topbar-actions .select{width:100%;min-width:0;height:30px;font-size:10.5px;
+    padding:0 2px;border-radius:5px;appearance:none;-webkit-appearance:none;
+    background-image:none;text-align:center;overflow:hidden}
+  .toolbar{padding:4px 8px;gap:4px;flex-wrap:nowrap;align-items:center}
+  .sel-info{font-size:11px;flex:0 1 auto;white-space:nowrap}
+  .toolbar-actions{flex:1 1 auto;justify-content:flex-end;gap:3px;min-width:0}
+  .toolbar-actions .btn-ghost{padding:4px 5px;font-size:11px;min-height:30px}
+  .pager button{min-width:22px;height:26px;padding:0 4px;font-size:10.5px}
+  .pager .pg-info{display:none}
+  .sel-info{font-size:10.5px}
   .btn-ghost{padding:6px 10px;font-size:12.5px}
   #pager-slot{width:100%;order:3;margin-top:6px}
   .pager{flex-wrap:wrap;justify-content:center}
@@ -725,9 +731,6 @@ body:not(.np-open) .list-wrap{padding-bottom:160px}
 
   <main class="main">
     <header class="topbar">
-      <button class="icon-btn" id="btn-menu" style="display:none">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
-      </button>
       <div class="topbar-title" id="view-title">全部歌曲</div>
       <div class="search-box" id="search-wrap">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
@@ -1352,6 +1355,9 @@ function updateCounters(){
   const abCnt = document.getElementById('ab-cnt');
   if (cntSel) cntSel.textContent = n;
   if (cntTot) cntTot.textContent = state.filtered.length;
+  // 未选中时不显示「已选 0 首 / 共 N 首」，省一行空间
+  const selInfo = document.querySelector('.sel-info');
+  if (selInfo) selInfo.style.display = n > 0 ? '' : 'none';
   if (abCnt) abCnt.textContent = n;
   const ab = document.getElementById('actionbar');
   if (ab) ab.classList.toggle('show', n > 0 && state.mainView === 'songs');
@@ -3312,12 +3318,10 @@ function checkResponsive(){
 }
 window.addEventListener('resize', checkResponsive);
 checkResponsive();
-$('#btn-menu').addEventListener('click', () => $('#sidebar').classList.toggle('open'));
 document.addEventListener('click', e => {
   if (window.innerWidth > 900) return;
   const sb = $('#sidebar');
   if (!sb.classList.contains('open')) return;
-  if (sb.contains(e.target) || e.target.closest('#btn-menu')) return;
   sb.classList.remove('open');
 });
 
