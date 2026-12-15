@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0b0d10">
 <meta name="color-scheme" content="dark">
 <title>MusicOn · 音乐库</title>
-<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='%236366f1'/><stop offset='1' stop-color='%23a855f7'/></linearGradient></defs><rect width='32' height='32' rx='7' fill='url(%23g)'/><path d='M10 22 L10 11 L16 19 L22 11 L22 22' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/></svg>">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='%23ec4141'/><stop offset='1' stop-color='%23ff7a45'/></linearGradient></defs><rect width='32' height='32' rx='7' fill='url(%23g)'/><path d='M10 22 L10 11 L16 19 L22 11 L22 22' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/></svg>">
 <style>
 html{-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
 html,body{font-family:"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC",sans-serif}
@@ -17,8 +17,9 @@ html,body{font-family:"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI","PingF
   --bg:#0a0e14; --bg-1:#10151d; --bg-2:#171d27; --bg-3:#212936;
   --border:rgba(216,230,245,0.08); --border-2:rgba(216,230,245,0.14);
   --text:#e9eef5; --text-2:#adb9c9; --text-3:#8b98ab;   /* text-3 3→提亮到 AA 4.6:1 */
-  --accent:#38bdf8; --accent-h:#67d3fb; --accent-soft:rgba(56,189,248,0.14);
-  --accent-line:rgba(56,189,248,0.28); --accent-edge:rgba(56,189,248,0.48);
+  /* 网易云风格：标志红 #ec4141；按钮白字(大字3.89:1达标)、文字链用亮红(深底6:1+) */
+  --accent:#ec4141; --accent-h:#ff6b6b; --accent-soft:rgba(236,65,65,0.16);
+  --accent-line:rgba(236,65,65,0.32); --accent-edge:rgba(236,65,65,0.55);
   --danger:#fb7185; --danger-h:#fda4af; --danger-soft:rgba(251,113,133,0.14);
   --success:#34d399; --warn:#fbbf24; --warn-soft:rgba(251,191,36,0.14);
   /* 字阶：6 级，比例 ~1.25 */
@@ -56,7 +57,7 @@ input,select{font:inherit;color:inherit;background:none;border:0;outline:none}
 .app{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
 .sidebar{display:none}
 .brand{display:flex;align-items:center;gap:10px;padding:20px 18px 16px;border-bottom:1px solid var(--border)}
-.brand-logo{width:2.3em;height:2.3em;border-radius:0.6em;background:linear-gradient(135deg,var(--accent),#0ea5e9);
+.brand-logo{width:2.3em;height:2.3em;border-radius:0.6em;background:linear-gradient(135deg,#ec4141,#ff7a45);
   display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:var(--fs-lg);flex-shrink:0}
 .brand-name{font-weight:600;font-size:var(--fs-md);letter-spacing:.2px;flex:1}
 .icon-btn{display:flex;align-items:center;justify-content:center;width:2.3em;height:2.3em;
@@ -86,7 +87,7 @@ input,select{font:inherit;color:inherit;background:none;border:0;outline:none}
 .nav-item .pl-del:hover{background:rgba(239,68,68,.15);color:var(--danger)}
 .nav-item .pl-owner{font-size:var(--fs-2xs);color:var(--text-3);margin-left:2px}
 .nav-user{display:flex;align-items:center;gap:8px;padding:10px 14px;border-top:1px solid var(--border);background:var(--bg-1)}
-.nav-user-avatar{width:28px;height:28px;border-radius:50%;background:linear-gradient(135deg,var(--accent),#0ea5e9);
+.nav-user-avatar{width:28px;height:28px;border-radius:50%;background:linear-gradient(135deg,#ec4141,#ff7a45);
   display:flex;align-items:center;justify-content:center;color:#fff;font-size:var(--fs-sm);font-weight:600;flex-shrink:0}
 .nav-user-info{flex:1;min-width:0}
 .nav-user-name{font-size:var(--fs-sm);font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -140,7 +141,7 @@ input,select{font:inherit;color:inherit;background:none;border:0;outline:none}
 .artist-header{padding:20px 12px 24px;border-bottom:1px solid var(--border);margin-bottom:8px}
 .artist-header::after{content:"";display:table;clear:both}
 .artist-header-avatar{float:left;width:120px;height:120px;border-radius:50%;
-  background:linear-gradient(135deg,var(--accent),#0ea5e9);
+  background:linear-gradient(135deg,#ec4141,#ff7a45);
   display:flex;align-items:center;justify-content:center;font-size:var(--fs-2xl);font-weight:700;color:#fff;
   overflow:hidden;background-size:cover;background-position:center;background-repeat:no-repeat;
   margin-right:20px;margin-bottom:8px}
@@ -164,7 +165,16 @@ input,select{font:inherit;color:inherit;background:none;border:0;outline:none}
 .play-btn.playing{background:var(--accent);color:#fff}
 .play-btn.playing .icon-play{display:none}
 .play-btn.playing .icon-pause{display:block}
-.row.playing .col-title-text{color:var(--accent-h)}
+.row.playing .col-title-text{color:var(--accent-h);font-weight:600}
+/* 网易云风格：当前播放行左侧三根跳动的红色音柱 */
+.row.playing .col-title::before{
+  content:"";display:inline-block;width:0.32em;height:1em;margin-right:0.5em;
+  vertical-align:-0.12em;
+  background:linear-gradient(to top,var(--accent) 20%,transparent 20% 40%,var(--accent) 40% 60%,transparent 60% 80%,var(--accent) 80%);
+  background-size:100% 0.55em;background-repeat:repeat-y;
+  animation:eq-bounce .9s ease-in-out infinite alternate}
+@keyframes eq-bounce{0%{background-size:100% 0.35em}100%{background-size:100% 0.95em}}
+@media (prefers-reduced-motion:reduce){.row.playing .col-title::before{animation:none}}
 /* 行布局：grid-areas 保证任意断点下 DOM 列都能精确归位，不靠 DOM 顺序猜列。
    列宽用 fr/minmax/clamp 弹性，不写死像素；基础=移动紧凑两行，宽屏逐步展开。 */
 .list-header{display:grid;
@@ -186,7 +196,7 @@ input,select{font:inherit;color:inherit;background:none;border:0;outline:none}
 .col-album{grid-area:album}.col-dur{grid-area:dur}.col-prov{grid-area:prov}
 .row:hover{background:var(--bg-1)}
 .row.selected{background:var(--accent-soft)}
-.row.selected:hover{background:rgba(99,102,241,0.2)}
+.row.selected:hover{background:rgba(236,65,65,0.22)}
 .col-chk{display:flex;align-items:center;justify-content:center}
 .ck{width:1.2em;height:1.2em;border-radius:5px;border:1.5px solid var(--border-2);
   background:var(--bg-2);display:flex;align-items:center;justify-content:center;
@@ -313,7 +323,7 @@ input,select{font:inherit;color:inherit;background:none;border:0;outline:none}
 .user-card{background:var(--bg-1);border:1px solid var(--border);border-radius:var(--r);
   padding:14px 16px;margin-bottom:10px}
 .user-card-head{display:flex;align-items:center;gap:10px;margin-bottom:10px}
-.user-avatar{width:36px;height:36px;border-radius:50%;background:linear-gradient(135deg,var(--accent),#0ea5e9);
+.user-avatar{width:36px;height:36px;border-radius:50%;background:linear-gradient(135deg,#ec4141,#ff7a45);
   display:flex;align-items:center;justify-content:center;color:#fff;font-size:var(--fs-md);font-weight:600;flex-shrink:0}
 .user-info{flex:1;min-width:0}
 .user-name{font-weight:500;font-size:var(--fs-md);display:flex;align-items:center;gap:8px}
@@ -673,6 +683,12 @@ body:not(.np-open) .list-wrap{padding-bottom:100px}
 .pl-card{display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:var(--r);
   background:var(--bg-2);border:1px solid var(--border);cursor:pointer;transition:border-color var(--dur-1) var(--ease-out)}
 .pl-card:hover{border-color:var(--accent-line)}
+.pl-card{position:relative;overflow:hidden}
+.pl-play{position:absolute;right:10px;bottom:10px;width:2.2em;height:2.2em;border-radius:50%;
+  background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;
+  opacity:0;transform:translateY(6px);transition:opacity var(--dur-2) var(--ease-out),transform var(--dur-2) var(--ease-out)}
+.pl-card:hover .pl-play{opacity:1;transform:translateY(0)}
+.pl-play svg{width:1.1em;height:1.1em}
 .pl-card-name{font-size:var(--fs-md);font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pl-card-meta{font-size:var(--fs-xs);color:var(--text-3)}
 .seg-btn{padding:6px 12px;border-radius:var(--r-sm);background:transparent;border:1px solid var(--border);
@@ -1189,7 +1205,7 @@ function showLoginModal(){
       + '<div style="font-size:17px;font-weight:600;margin-bottom:20px;color:#e8eaee">登录 MusicOn</div>'
       + '<input id="login-user" placeholder="用户名" style="width:100%;height:40px;padding:0 12px;background:#0d1016;border:1px solid rgba(255,255,255,.1);border-radius:8px;color:#e8eaee;font-size:14px;margin-bottom:12px;outline:none;box-sizing:border-box">'
       + '<input id="login-pass" type="password" placeholder="密码" style="width:100%;height:40px;padding:0 12px;background:#0d1016;border:1px solid rgba(255,255,255,.1);border-radius:8px;color:#e8eaee;font-size:14px;margin-bottom:16px;outline:none;box-sizing:border-box">'
-      + '<button id="login-btn" style="width:100%;height:40px;background:#6366f1;color:#fff;border:0;border-radius:8px;font-size:14px;cursor:pointer;font-weight:500">登录</button>'
+      + '<button id="login-btn" style="width:100%;height:40px;background:#ec4141;color:#fff;border:0;border-radius:8px;font-size:14px;cursor:pointer;font-weight:500">登录</button>'
       + '<div id="login-err" style="color:#ef4444;font-size:13px;margin-top:12px;min-height:18px"></div>'
       + '</div>';
     document.body.appendChild(m);
@@ -1514,10 +1530,20 @@ function renderPlaylistGrid(){
     return '<div class="pl-card" data-pl-id="' + esc(p.id) + '">'
       + '<div class="pl-card-name">' + esc(p.name || '(未命名)') + '</div>'
       + '<div class="pl-card-meta">' + (p.song_count || 0) + ' 首 · ' + esc(p.owner || '') + '</div>'
+      + '<button class="pl-play" type="button" title="播放歌单" aria-label="播放歌单">'
+      + '<svg viewBox="0 0 24 24" fill="currentColor"><polygon points="7 4 20 12 7 20"/></svg></button>'
       + '</div>';
   }).join('');
   box.querySelectorAll('.pl-card').forEach(function(c){
     c.addEventListener('click', function(){ selectPlaylist(c.dataset.plId, true); });
+    const btn = c.querySelector('.pl-play');
+    if (btn) btn.addEventListener('click', async function(e){
+      e.stopPropagation();
+      await selectPlaylist(c.dataset.plId, true);
+      if (state.playlistTracks && state.playlistTracks.length){
+        startPlay(state.playlistTracks[0], state.playlistTracks);
+      } else toast('歌单里还没有歌曲', 'err');
+    });
   });
 }
 
@@ -1736,10 +1762,10 @@ function aggregateAlbums(){
 
 function avatarGradient(name){
   const gradients = [
-    ['#6366f1', '#a855f7'], ['#ec4899', '#f43f5e'], ['#06b6d4', '#0ea5e9'],
-    ['#10b981', '#14b8a6'], ['#f59e0b', '#ef4444'], ['#8b5cf6', '#6366f1'],
-    ['#f43f5e', '#f97316'], ['#22c55e', '#84cc16'], ['#0ea5e9', '#6366f1'],
-    ['#eab308', '#f97316'],
+    ['#ec4141', '#ff7a45'], ['#f43f5e', '#fb7185'], ['#e11d48', '#f97316'],
+    ['#dc2626', '#ef4444'], ['#f59e0b', '#ef4444'], ['#be123c', '#e11d48'],
+    ['#f43f5e', '#f97316'], ['#e11d48', '#fb923c'], ['#dc2626', '#f59e0b'],
+    ['#f9713c', '#ec4141'],
   ];
   let h = 0;
   for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) & 0xffff;
