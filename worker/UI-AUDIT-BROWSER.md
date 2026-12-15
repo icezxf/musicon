@@ -112,3 +112,12 @@
 - 搜索改 flex:1 1 auto；筛选 3 下拉改 clamp(42px,11vw,64px)：390 屏搜索 234px、320 屏 167px
 - 工具栏 flex:1 1 auto + justify-content:space-between + 按钮 flex:1：按钮均分铺满整行
 - 实测筛选文字 scrollW=clientW=41 未截断；无重叠、无横向溢出；smoke 22/22
+
+## 第九轮：学习 rust-em-cf 的语义字号 token + 连续 clamp
+
+参考 icezxf/rust-em-cf 的 public/style.css：
+- 语义字号 token（--fs-2xs/xs/sm/md/lg/xl/2xl）+ 间距 token（--sp-1..6）
+- 手机端锁死值；@media(min-width:601px) 用 clamp 连续插值放大，而非阶梯跳变
+- 关键坑：CSS clamp 表达式 `1vw+9px` 缺空格会导致整个值无效并回退 → 必须 `1vw + 9px`
+- 修正标题/艺术家层级：title 用 --fs-md、artist 用 --fs-xs，不再同号
+- 实测：390屏 12.5/11 → 768屏 16.7/13.4 → 1024+ 19/16；smoke 22/22
