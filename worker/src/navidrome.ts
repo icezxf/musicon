@@ -820,6 +820,7 @@ async function getArtistDetail(env: Env, id: string, user: string): Promise<Resp
 
   return json({
     bio,
+    biography: bio,   // 部分客户端(Navidrome风格)读 biography 而非 bio
     playCount: 0,
     playDate: ZERO_TIME,
     rating: 0,
