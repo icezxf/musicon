@@ -191,6 +191,7 @@ type indexRow struct {
 type pathCfg struct {
 	ProviderID string `json:"provider_id"`
 	Path       string `json:"path"`
+	SourceID   string `json:"source_id,omitempty"`
 }
 
 type sourceJSON struct {
@@ -264,6 +265,7 @@ func main() {
 		settings: st,
 		kinds:    kinds,
 		storages: map[string]lister{},
+		seen:     map[string]bool{},
 		index:    idx,
 		coverSet: map[string]bool{},
 		songs:    make([]song, 0, 64),
@@ -271,6 +273,33 @@ func main() {
 	s.walkAll(paths)
 
 	s.flush()
+
+	// 清理旧数据：仅当本次没有错误、不是 dry/限量调试时才做，避免误删
+	if !cfg.Dry && cfg.MaxFiles == 0 && s.errs == 0 && len(paths) > 0 {
+		scopes := make([]pathCfg, 0, len(paths))
+		for _, p := range paths {
+			scopes = append(scopes, p)
+		}
+		keep := make([]string, 0, len(s.seen))
+		for full := range s.seen {
+			if row, ok := s.index[full]; ok && row.ID != "" {
+				keep = append(keep, row.ID)
+			} else {
+				keep = append(keep, stableID(full))
+			}
+		}
+		if deleted, err := w.prune(scopes, keep); err != nil {
+			log.Printf("[scan] 清理旧歌失败: %v", err)
+		} else {
+			log.Printf("[scan] 清理旧歌 %d 首（本次见到 %d 首）", deleted, len(keep))
+		}
+		if stats, err := w.gc(); err != nil {
+			log.Printf("[scan] gc 失败: %v", err)
+		} else {
+			log.Printf("[scan] gc: %v", stats)
+		}
+	}
+
 	status := "done"
 	if s.errs > 0 && s.processed == 0 {
 		status = "failed"
@@ -386,6 +415,24 @@ func (w *worker) providers() (map[string]string, error) {
 	return m, nil
 }
 
+// prune 通知 Worker 清理本次扫描范围内已不存在的歌曲
+func (w *worker) prune(scope []pathCfg, keepIDs []string) (int, error) {
+	var out struct {
+		Deleted int `json:"deleted"`
+	}
+	err := w.do("POST", "/admin/prune", map[string]any{
+		"scopes":   scope,
+		"keep_ids": keepIDs,
+	}, &out)
+	return out.Deleted, err
+}
+
+func (w *worker) gc() (map[string]any, error) {
+	var out map[string]any
+	err := w.do("POST", "/admin/gc", nil, &out)
+	return out, err
+}
+
 func (w *worker) settings() (map[string]string, error) {
 	var out struct {
 		Settings map[string]string `json:"settings"`
@@ -476,9 +523,14 @@ func resolvePaths(cfg config, w *worker) ([]pathCfg, error) {
 		if err != nil {
 			return nil, err
 		}
-		for _, s := range srcs {
-			if s.ID == cfg.SourceID {
-				return s.Paths, nil
+		for _, src := range srcs {
+			if src.ID == cfg.SourceID {
+				out := make([]pathCfg, 0, len(src.Paths))
+				for _, p := range src.Paths {
+					p.SourceID = src.ID
+					out = append(out, p)
+				}
+				return out, nil
 			}
 		}
 		return nil, fmt.Errorf("音源 %s 不存在", cfg.SourceID)
@@ -492,11 +544,12 @@ func resolvePaths(cfg config, w *worker) ([]pathCfg, error) {
 		return nil, err
 	}
 	var out []pathCfg
-	for _, s := range srcs {
-		for _, p := range s.Paths {
+	for _, src := range srcs {
+		for _, p := range src.Paths {
 			if p.ProviderID == "" || p.Path == "" {
 				continue
 			}
+			p.SourceID = src.ID
 			out = append(out, p)
 		}
 	}
@@ -513,6 +566,7 @@ type scanner struct {
 	storages map[string]lister
 	index    map[string]indexRow
 	coverSet map[string]bool
+	seen     map[string]bool // 本次扫描见到的音频路径（用于清理已删除的旧歌）
 
 	mu        sync.Mutex
 	songs     []song
@@ -532,8 +586,8 @@ func (s *scanner) walkAll(paths []pathCfg) {
 			s.errs++
 			continue
 		}
-		log.Printf("[scan] provider=%s 驱动=%s", p.ProviderID, s.kindOf(p.ProviderID))
-		s.walk(st, p.Path, p.ProviderID, 0)
+		log.Printf("[scan] provider=%s 驱动=%s source=%q", p.ProviderID, s.kindOf(p.ProviderID), p.SourceID)
+		s.walk(st, p.Path, p.ProviderID, p.SourceID, 0)
 	}
 }
 
@@ -576,7 +630,7 @@ func (s *scanner) kindOf(providerID string) string {
 	return "alist"
 }
 
-func (s *scanner) walk(st lister, dir, providerID string, depth int) {
+func (s *scanner) walk(st lister, dir, providerID, sourceID string, depth int) {
 	if depth > 16 {
 		return
 	}
@@ -590,7 +644,7 @@ func (s *scanner) walk(st lister, dir, providerID string, depth int) {
 	for _, e := range entries {
 		full := path.Join(dir, e.Name)
 		if e.IsDir {
-			s.walk(st, full, providerID, depth+1)
+			s.walk(st, full, providerID, sourceID, depth+1)
 			continue
 		}
 		ext := strings.ToLower(filepath.Ext(e.Name))
@@ -604,6 +658,7 @@ func (s *scanner) walk(st lister, dir, providerID string, depth int) {
 			return
 		}
 		s.total++
+		s.seen[full] = true
 		s.mu.Unlock()
 
 		if !s.cfg.Full {
@@ -616,7 +671,7 @@ func (s *scanner) walk(st lister, dir, providerID string, depth int) {
 			}
 		}
 
-		sg, err := s.probe(st, full, providerID, "", fmtName, e.Size, e.Modified)
+		sg, err := s.probe(st, full, providerID, sourceID, fmtName, e.Size, e.Modified)
 		if err != nil {
 			log.Printf("[scan] 解析失败 %s: %v", full, err)
 			s.mu.Lock()

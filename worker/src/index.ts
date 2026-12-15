@@ -254,6 +254,8 @@ async function handle(
     if (!u) return fail(400, "缺少用户名");
     if (u === user) return fail(400, "不能删除自己");
     await env.DB.prepare("DELETE FROM subsonic_users WHERE username=?").bind(u).run();
+    // 清掉该用户的授权和登录会话（否则被删用户仍可用旧 cookie 访问）
+    await env.DB.prepare("DELETE FROM web_sessions WHERE username=?").bind(u).run();
     await DB.setUserSources(env, u, []);
     return json({ message: "已删除" });
   }

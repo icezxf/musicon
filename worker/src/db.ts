@@ -130,11 +130,15 @@ export async function deleteSongs(env: Env, ids: string[]): Promise<void> {
       .all<{ playlist_id: string }>();
     const stmts = [
       env.DB.prepare(`DELETE FROM playlist_tracks WHERE song_id IN (${ph})`).bind(...chunk),
+      env.DB.prepare(`DELETE FROM play_history WHERE song_id IN (${ph})`).bind(...chunk),
       env.DB.prepare(`DELETE FROM songs WHERE id IN (${ph})`).bind(...chunk),
       ...(affected.results || []).map((a) =>
         env.DB.prepare(
-          `UPDATE playlists SET song_count=(SELECT COUNT(*) FROM playlist_tracks WHERE playlist_id=?), updated_at=CURRENT_TIMESTAMP WHERE id=?`,
-        ).bind(a.playlist_id, a.playlist_id),
+          `UPDATE playlists SET
+             song_count=(SELECT COUNT(*) FROM playlist_tracks WHERE playlist_id=?),
+             duration=(SELECT COALESCE(SUM(s.dur),0) FROM playlist_tracks pt JOIN songs s ON s.id=pt.song_id WHERE pt.playlist_id=?),
+             updated_at=CURRENT_TIMESTAMP WHERE id=?`,
+        ).bind(a.playlist_id, a.playlist_id, a.playlist_id),
       ),
     ];
     await env.DB.batch(stmts);
@@ -238,8 +242,11 @@ export async function addSongsToPlaylist(env: Env, plId: string, songIDs: string
   }
   stmts.push(
     env.DB.prepare(
-      "UPDATE playlists SET song_count=(SELECT COUNT(*) FROM playlist_tracks WHERE playlist_id=?), updated_at=CURRENT_TIMESTAMP WHERE id=?",
-    ).bind(plId, plId),
+      `UPDATE playlists SET
+         song_count=(SELECT COUNT(*) FROM playlist_tracks WHERE playlist_id=?),
+         duration=(SELECT COALESCE(SUM(s.dur),0) FROM playlist_tracks pt JOIN songs s ON s.id=pt.song_id WHERE pt.playlist_id=?),
+         updated_at=CURRENT_TIMESTAMP WHERE id=?`,
+    ).bind(plId, plId, plId),
   );
   for (let i = 0; i < stmts.length; i += 40) {
     await env.DB.batch(stmts.slice(i, i + 40));
@@ -252,8 +259,11 @@ export async function removeSongsFromPlaylist(env: Env, plId: string, songIDs: s
   await env.DB.batch([
     env.DB.prepare(`DELETE FROM playlist_tracks WHERE playlist_id=? AND song_id IN (${ph})`).bind(plId, ...songIDs),
     env.DB.prepare(
-      "UPDATE playlists SET song_count=(SELECT COUNT(*) FROM playlist_tracks WHERE playlist_id=?), updated_at=CURRENT_TIMESTAMP WHERE id=?",
-    ).bind(plId, plId),
+      `UPDATE playlists SET
+         song_count=(SELECT COUNT(*) FROM playlist_tracks WHERE playlist_id=?),
+         duration=(SELECT COALESCE(SUM(s.dur),0) FROM playlist_tracks pt JOIN songs s ON s.id=pt.song_id WHERE pt.playlist_id=?),
+         updated_at=CURRENT_TIMESTAMP WHERE id=?`,
+    ).bind(plId, plId, plId),
   ]);
 }
 
@@ -264,6 +274,10 @@ export async function recordPlay(env: Env, songID: string, source: string, clien
     env.DB.prepare("INSERT INTO play_history(song_id,source,client) VALUES(?,?,?)").bind(songID, source, client),
     env.DB.prepare("UPDATE songs SET plays=plays+1 WHERE id=?").bind(songID),
   ]);
+  // 旧历史只保留最近 2000 条，防止表无限增长
+  await env.DB.prepare(
+    "DELETE FROM play_history WHERE id NOT IN (SELECT id FROM play_history ORDER BY id DESC LIMIT 2000)",
+  ).run();
 }
 
 export async function recentPlays(env: Env, limit: number): Promise<Record<string, unknown>[]> {
@@ -298,6 +312,9 @@ export async function createScanTask(
   )
     .bind(id, path, mode, source, sourceID)
     .run();
+  await env.DB.prepare(
+    "DELETE FROM scan_tasks WHERE rowid NOT IN (SELECT rowid FROM scan_tasks ORDER BY created_at DESC, rowid DESC LIMIT 100)",
+  ).run();
 }
 
 export async function setTaskProgress(env: Env, id: string, total: number, processed: number): Promise<void> {
@@ -497,10 +514,15 @@ export async function updateSource(
 }
 
 export async function deleteSource(env: Env, id: string): Promise<void> {
+  // 先按歌曲 ID 走 deleteSongs：清歌单曲目、播放历史、重算歌单计数/时长
+  const rows = await env.DB.prepare("SELECT id FROM songs WHERE source_id=?").bind(id).all<{ id: string }>();
+  const ids = (rows.results || []).map((r) => r.id);
+  if (ids.length) await deleteSongs(env, ids);
   await env.DB.batch([
     env.DB.prepare("DELETE FROM source_paths WHERE source_id=?").bind(id),
     env.DB.prepare("DELETE FROM sources WHERE id=?").bind(id),
-    env.DB.prepare("DELETE FROM songs WHERE source_id=?").bind(id),
+    env.DB.prepare("DELETE FROM user_sources WHERE source_id=?").bind(id),
+    env.DB.prepare("DELETE FROM scan_tasks WHERE source_id=?").bind(id),
   ]);
 }
 
@@ -592,4 +614,147 @@ export async function getUserPassword(
     .first<{ password: string; role: string; enabled: number }>();
   if (!r) return null;
   return { password: r.password, role: r.role, enabled: r.enabled === 1 };
+}
+
+// ============ 旧数据清理（扫描后 / 手动 GC） ============
+
+export interface PruneScope {
+  provider_id?: string;
+  path?: string;
+  source_id?: string;
+}
+
+/**
+ * 按扫描范围清理已不存在的歌曲：scope 内（按 source_id 或 provider+路径前缀）的旧歌，
+ * 凡是不在 keepIDs（本次扫描见到的）里的都删掉；走 deleteSongs，连带清歌单曲目/历史/计数。
+ */
+export async function pruneSongs(
+  env: Env,
+  scopes: PruneScope[],
+  keepIDs: string[],
+): Promise<{ deleted: number; scoped: number }> {
+  if (!Array.isArray(scopes) || scopes.length === 0) return { deleted: 0, scoped: 0 };
+  const keep = new Set(keepIDs || []);
+  const rows = await env.DB.prepare("SELECT id, path, provider_id, source_id FROM songs").all<{
+    id: string;
+    path: string;
+    provider_id: string;
+    source_id: string;
+  }>();
+  const scoped: string[] = [];
+  for (const r of rows.results || []) {
+    let hit = false;
+    for (const sc of scopes) {
+      if (sc.source_id && r.source_id && r.source_id === sc.source_id) {
+        hit = true;
+        break;
+      }
+      if (sc.provider_id && r.provider_id === sc.provider_id) {
+        const base = (sc.path || "/").replace(/\/+$/, "") || "/";
+        const p = r.path || "";
+        if (base === "/" || p === base || p.startsWith(base + "/")) {
+          hit = true;
+          break;
+        }
+      }
+    }
+    if (hit) scoped.push(r.id);
+  }
+  const toDelete = scoped.filter((id) => !keep.has(id));
+  if (toDelete.length) await deleteSongs(env, toDelete);
+  return { deleted: toDelete.length, scoped: scoped.length };
+}
+
+export interface GcResult {
+  orphanPlaylistTracks: number;
+  scanTasksDeleted: number;
+  playHistoryDeleted: number;
+  sessionsDeleted: number;
+  artistCacheDeleted: number;
+  coversDeleted: number;
+}
+
+/** 全面 GC：孤儿歌单曲目、旧任务、旧播放历史、过期会话、无引用歌手缓存、R2 孤儿封面 */
+export async function gcAll(env: Env): Promise<GcResult> {
+  const changes = (r: unknown) => {
+    const meta = (r as { meta?: { changes?: number } })?.meta;
+    return typeof meta?.changes === "number" ? meta.changes : 0;
+  };
+
+  // 1) 歌单里指向不存在歌曲的行 + 重算全部歌单的计数/时长
+  const delTracks = await env.DB.prepare(
+    "DELETE FROM playlist_tracks WHERE song_id NOT IN (SELECT id FROM songs)",
+  ).run();
+  await env.DB.prepare(
+    `UPDATE playlists SET
+       song_count=(SELECT COUNT(*) FROM playlist_tracks WHERE playlist_id=playlists.id),
+       duration=(SELECT COALESCE(SUM(s.dur),0) FROM playlist_tracks pt JOIN songs s ON s.id=pt.song_id WHERE pt.playlist_id=playlists.id)`,
+  ).run();
+
+  // 2) 扫描任务只留最近 100 条
+  const delTasks = await env.DB.prepare(
+    "DELETE FROM scan_tasks WHERE rowid NOT IN (SELECT rowid FROM scan_tasks ORDER BY created_at DESC, rowid DESC LIMIT 100)",
+  ).run();
+
+  // 3) 播放历史只留最近 2000 条
+  const delPlays = await env.DB.prepare(
+    "DELETE FROM play_history WHERE id NOT IN (SELECT id FROM play_history ORDER BY id DESC LIMIT 2000)",
+  ).run();
+
+  // 4) 过期登录会话
+  const now = new Date().toISOString().replace(/\.\d+Z$/, "Z");
+  const delSess = await env.DB.prepare("DELETE FROM web_sessions WHERE expires_at < ?").bind(now).run();
+
+  // 5) artist_cache 里不再被任何歌曲艺术家引用的条目
+  const ac = await env.DB.prepare("SELECT name FROM artist_cache").all<{ name: string }>();
+  const sa = await env.DB.prepare("SELECT DISTINCT artist, album_artist FROM songs").all<{
+    artist: string;
+    album_artist: string;
+  }>();
+  const artistsText: string[] = [];
+  for (const r of sa.results || []) {
+    if (r.artist) artistsText.push(r.artist.toLowerCase());
+    if (r.album_artist) artistsText.push(r.album_artist.toLowerCase());
+  }
+  const deadArtists = (ac.results || [])
+    .map((r) => r.name)
+    .filter((n) => {
+      const l = (n || "").toLowerCase();
+      return l && !artistsText.some((h) => h.includes(l));
+    });
+  for (const n of deadArtists) {
+    await env.DB.prepare("DELETE FROM artist_cache WHERE name=?").bind(n).run();
+  }
+
+  // 6) R2 里不再被任何歌曲引用的封面/缩略图
+  const covers = await env.DB.prepare(
+    "SELECT DISTINCT cover_path FROM songs WHERE cover_path != ''",
+  ).all<{ cover_path: string }>();
+  const used = new Set(
+    (covers.results || []).map((r) => (r.cover_path || "").split("/").pop() || "").filter(Boolean),
+  );
+  let coversDeleted = 0;
+  let cursor: string | undefined;
+  for (;;) {
+    const list = cursor ? await env.COVERS.list({ cursor }) : await env.COVERS.list();
+    for (const obj of list.objects) {
+      const i = obj.key.indexOf("/");
+      const name = i >= 0 ? obj.key.slice(i + 1) : obj.key;
+      if (!used.has(name)) {
+        await env.COVERS.delete(obj.key);
+        coversDeleted++;
+      }
+    }
+    if (!list.truncated || !list.cursor) break;
+    cursor = list.cursor;
+  }
+
+  return {
+    orphanPlaylistTracks: changes(delTracks),
+    scanTasksDeleted: changes(delTasks),
+    playHistoryDeleted: changes(delPlays),
+    sessionsDeleted: changes(delSess),
+    artistCacheDeleted: deadArtists.length,
+    coversDeleted,
+  };
 }

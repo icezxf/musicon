@@ -1,4 +1,4 @@
-import { clearArtistCache, createScanTask, saveArtist, setTaskProgress, setTaskStatus, songIndex, upsertSongs } from "./db";
+import { clearArtistCache, createScanTask, gcAll, pruneSongs, saveArtist, setTaskProgress, setTaskStatus, songIndex, upsertSongs } from "./db";
 import { checkIngestToken } from "./auth";
 import { SCHEMA } from "./schema";
 import { Settings } from "./settings";
@@ -172,6 +172,31 @@ export async function handleAdmin(req: Request, env: Env, url: URL, p: string): 
       return json({ url: await storageFor(env, S, provider).url(path) });
     } catch (e) {
       return fail(502, String((e as Error)?.message ?? e));
+    }
+  }
+
+  // 扫描结束后：按扫描范围清理已删除的歌曲（keep_ids 是本次见到的）
+  if (p === "/admin/prune" && req.method === "POST") {
+    const body = (await req.json().catch(() => null)) as {
+      scopes?: { provider_id?: string; path?: string; source_id?: string }[];
+      keep_ids?: string[];
+    } | null;
+    if (!body || !Array.isArray(body.scopes) || body.scopes.length === 0) {
+      return fail(400, "scopes required");
+    }
+    try {
+      return json(await pruneSongs(env, body.scopes, body.keep_ids || []));
+    } catch (e) {
+      return fail(500, String((e as Error)?.message ?? e));
+    }
+  }
+
+  // 全面 GC：孤儿歌单曲目、旧任务、旧播放历史、过期会话、无引用歌手缓存、R2 孤儿封面
+  if (p === "/admin/gc" && (req.method === "POST" || req.method === "GET")) {
+    try {
+      return json({ ok: true, ...(await gcAll(env)) });
+    } catch (e) {
+      return fail(500, String((e as Error)?.message ?? e));
     }
   }
 
