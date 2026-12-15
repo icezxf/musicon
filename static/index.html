@@ -1314,8 +1314,10 @@ let _lastArtistHeaderName = null;
 async function renderArtistHeader(){
   const box = document.getElementById('artist-header');
   if (!box) return;
-  if (state.view !== 'artist' || !state.filterArtist){
-    if (box.style.display !== 'none' || box.innerHTML !== ''){ box.style.display = 'none'; box.innerHTML = ''; }
+  if (state.view !== 'artist' || !state.filterArtist || state.filterAlbum){
+    if (!(state.view === 'all' && state.filterAlbum)){
+      if (box.style.display !== 'none' || box.innerHTML !== ''){ box.style.display = 'none'; box.innerHTML = ''; }
+    }
     _lastArtistHeaderName = null; return;
   }
   if (_lastArtistHeaderName === state.filterArtist) return;
@@ -1349,9 +1351,43 @@ async function renderArtistHeader(){
   }
 }
 
+let _lastAlbumHeaderKey = null;
+function renderAlbumHeader(){
+  const box = document.getElementById('artist-header');
+  if (!box) return;
+  const isAlbum = state.view === 'all' && state.filterAlbum;
+  if (!isAlbum){
+    if (box.style.display !== 'none' && box.innerHTML !== ''){ box.style.display='none'; box.innerHTML=''; }
+    _lastAlbumHeaderKey = null;
+    return;
+  }
+  const key = state.filterAlbum + '\u0000' + (state.filterArtist||'');
+  if (_lastAlbumHeaderKey === key) return;
+  _lastAlbumHeaderKey = key;
+  const songs = (state.songs||[]).filter(x => (x.album||'') === state.filterAlbum);
+  const rich = songs.find(x => x.album_description) || songs[0] || {};
+  const year = rich.year || '';
+  const company = rich.company || '';
+  const desc = rich.album_description || '';
+  const cover = typeof coverUrlBig === 'function' ? coverUrlBig(rich) : '';
+  box.style.display='';
+  box.innerHTML = '<div class="artist-header-avatar" id="album-header-cover" style="border-radius:10px">'
+      + (cover ? '' : esc((state.filterAlbum||'?').charAt(0).toUpperCase())) + '</div>'
+    + '<div class="artist-header-name">' + esc(state.filterAlbum) + '</div>'
+    + '<div class="artist-header-meta">' + esc(rich.album_artist || rich.artist || '')
+      + (year ? ' · ' + year : '') + (company ? ' · ' + esc(company) : '') + ' · ' + songs.length + ' 首</div>'
+    + (desc ? '<div class="artist-header-bio">' + esc(desc) + '</div>' : '');
+  if (cover){
+    const img = new Image();
+    img.onload = function(){ const el=document.getElementById('album-header-cover'); if(el && _lastAlbumHeaderKey===key){el.style.backgroundImage='url("'+cover+'")';el.textContent='';} };
+    img.src = cover;
+  }
+}
+
 function render(){
   if (state.mainView !== 'songs') return;
   renderArtistHeader();
+  renderAlbumHeader();
   const all = state.filtered;
   const total = all.length;
   const size = state.pageSize;
@@ -1772,7 +1808,7 @@ function renderAlbums(){
     return '<div class="gcard" data-album="' + esc(a.name) + '" data-album-artist="' + esc(a.artist) + '">'
       + coverTag
       + '<div class="gcard-name" title="' + esc(a.name) + '">' + esc(a.name) + '</div>'
-      + '<div class="gcard-sub" title="' + esc(a.artist) + '">' + esc(a.artist || '—') + ' · ' + a.count + ' 首</div>'
+      + '<div class="gcard-sub" title="' + esc(a.artist) + '">' + esc(a.artist || '—') + ' · ' + a.count + ' 首' + (a.sample && a.sample.year ? ' · ' + a.sample.year : '') + '</div>'
       + '</div>';
   }).join('') + '</div>';
 }

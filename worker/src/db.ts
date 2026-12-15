@@ -1,7 +1,7 @@
 import type { Env, PlaylistRow, SongRow } from "./types";
 
 export const SONG_COLUMNS =
-  "id,title,artist,album,album_artist,genre,fmt,dur,path,provider_id,cover_path,cover_art,plays,track_number,disc_number,year,composer,bitrate,sample_rate,channels,file_size,isrc,bpm,source_id";
+  "id,title,artist,album,album_artist,genre,fmt,dur,path,provider_id,cover_path,cover_art,plays,track_number,disc_number,year,composer,bitrate,sample_rate,channels,file_size,isrc,bpm,source_id,company,album_description";
 
 /** 列表不返回 lyrics（前端只用 /api/songs/{id}/lyric），省 D1 读取和带宽 */
 const SONG_COLUMNS_NO_LYRIC = `${SONG_COLUMNS}, '' AS lyrics`;
@@ -52,8 +52,8 @@ const UPSERT_SONG_SQL = `
   INSERT INTO songs (
     id,title,artist,album,album_artist,genre,fmt,dur,path,provider_id,
     cover_path,cover_art,lyrics,track_number,disc_number,year,composer,
-    bitrate,sample_rate,channels,file_size,isrc,bpm,source_id,mtime
-  ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+    bitrate,sample_rate,channels,file_size,isrc,bpm,source_id,mtime,company,album_description
+  ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
   ON CONFLICT(id) DO UPDATE SET
     title=excluded.title, artist=excluded.artist, album=excluded.album,
     album_artist=excluded.album_artist, genre=excluded.genre, fmt=excluded.fmt,
@@ -68,6 +68,8 @@ const UPSERT_SONG_SQL = `
     isrc=excluded.isrc, bpm=excluded.bpm,
     source_id=CASE WHEN excluded.source_id!='' THEN excluded.source_id ELSE songs.source_id END,
     mtime=CASE WHEN excluded.mtime!='' THEN excluded.mtime ELSE songs.mtime END,
+    company=CASE WHEN excluded.company!='' THEN excluded.company ELSE songs.company END,
+    album_description=CASE WHEN excluded.album_description!='' THEN excluded.album_description ELSE songs.album_description END,
     updated_at=CURRENT_TIMESTAMP`;
 
 function songStmt(env: Env, s: Partial<SongRow>): D1PreparedStatement {
@@ -97,6 +99,8 @@ function songStmt(env: Env, s: Partial<SongRow>): D1PreparedStatement {
     s.bpm ?? 0,
     s.source_id ?? "",
     s.mtime ?? "",
+    s.company ?? "",
+    s.album_description ?? "",
   );
 }
 

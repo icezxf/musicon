@@ -44,6 +44,8 @@ export interface SongRow {
   bpm: number;
   source_id: string;
   mtime?: string;
+  company?: string;
+  album_description?: string;
   updated_at?: string;
 }
 
