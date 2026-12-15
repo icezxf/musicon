@@ -249,9 +249,12 @@ export async function handleNavidrome(
     }
     if (head === "star" || head === "unstar") return await handleStar(req, env, url, user, head === "star");
     if (head === "artist") {
-      return sub === "artist"
-        ? await getArtists(env, url, user)
-        : await getArtistDetail(env, sub.slice("artist/".length), user);
+      if (sub === "artist") return await getArtists(env, url, user);
+      const rest = sub.slice("artist/".length);
+      // Navidrome 0.55+ / 音流取歌手简介会调 /api/artist/{id}/info（或 /biography、
+      // /similar、/topSongs）。这些子路径要把第一段当 id，别把整段当 id 导致 bio 空。
+      const artistId = rest.split("/")[0] || "";
+      return await getArtistDetail(env, artistId, user);
     }
     if (head === "album") {
       return sub === "album"
