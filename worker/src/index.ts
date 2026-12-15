@@ -35,10 +35,67 @@ export default {
   },
 };
 
+/** 客户端协议诊断日志：只记录路径/参数名/鉴权有无/状态/简介长度，绝不记录密码和 token 值 */
+async function logClient(env: Env, req: Request, url: URL, protocol: string, resp: Response): Promise<void> {
+  try {
+    const p = url.pathname;
+    // 高频且无诊断价值的请求不记（音频流、封面图、静态资源）
+    if (/\/(stream|cover|download|rest\/getCoverArt|rest\/stream)/i.test(p)) return;
+    const secret = new Set(["p", "t", "s", "token", "password", "pass", "encSecKey", "params"]);
+    const pairs: string[] = [];
+    url.searchParams.forEach((v, k) => {
+      pairs.push(k + "=" + (secret.has(k.toLowerCase()) ? "***" : v));
+    });
+    const query = pairs.join("&").slice(0, 400);
+    const hasSub = !!(url.searchParams.get("u") || url.searchParams.get("t") || url.searchParams.get("p"));
+    const hasNd = (req.headers.get("x-nd-authorization") || "").includes("Bearer ");
+    // 简介相关响应检查：看返回的 biography/bio 是否为空
+    let bioLen = -1;
+    if (/getArtistInfo|\/artist\//.test(p)) {
+      try {
+        const txt = await resp.clone().text();
+        const m = txt.match(/"biography"\s*:\s*"((?:[^"\\]|\\.)*)"/) || txt.match(/"bio"\s*:\s*"((?:[^"\\]|\\.)*)"/);
+        bioLen = m ? m[1].length : 0;
+      } catch { /* ignore */ }
+    }
+    const ua = (req.headers.get("user-agent") || "").slice(0, 160);
+    const hdr: string[] = [];
+    for (const name of ["authorization", "x-nd-authorization", "x-nd-client-unique-id", "cookie", "x-api-key"]) {
+      if (req.headers.get(name)) hdr.push(name);
+    }
+    const note = `ua=${ua} hdr=${hdr.join(",")}`.slice(0, 200);
+    const ins = await env.DB.prepare(
+      "INSERT INTO client_log(protocol,method,path,query,has_subsonic_auth,has_nd_auth,status,bio_len,note) VALUES(?,?,?,?,?,?,?,?,?)",
+    ).bind(protocol, req.method, p.slice(0, 300), query, hasSub ? 1 : 0, hasNd ? 1 : 0, resp.status, bioLen, note.slice(0, 200)).run();
+    // 滚动保留最近 500 条
+    if (ins.meta && typeof ins.meta.last_row_id === "number" && ins.meta.last_row_id % 25 === 0) {
+      await env.DB.prepare("DELETE FROM client_log WHERE id <= (SELECT MAX(id) FROM client_log) - 500").run();
+    }
+  } catch { /* 日志失败不影响业务 */ }
+}
+
+/** 记录未匹配任何协议的请求（客户端连不上/权限不足时定位用） */
+async function logProbe(env: Env, req: Request, url: URL, tag: string, status: number): Promise<void> {
+  try {
+    const secret = new Set(["p", "t", "s", "token", "password", "pass"]);
+    const pairs: string[] = [];
+    url.searchParams.forEach((v, k) => { pairs.push(k + "=" + (secret.has(k.toLowerCase()) ? "***" : v)); });
+    const h: string[] = [];
+    for (const name of ["authorization", "x-nd-authorization", "x-nd-client-unique-id", "cookie", "x-api-key"]) {
+      if (req.headers.get(name)) h.push(name);
+    }
+    const ua = (req.headers.get("user-agent") || "").slice(0, 120);
+    const note = `tag=${tag} hdr=${h.join(",")} ua=${ua}`.slice(0, 240);
+    await env.DB.prepare(
+      "INSERT INTO client_log(protocol,method,path,query,status,note) VALUES(?,?,?,?,?,?)",
+    ).bind(tag, req.method, url.pathname.slice(0, 300), pairs.join("&").slice(0, 400), status, note).run();
+  } catch { /* ignore */ }
+}
+
 /** 便宜的路径预判：只有这些前缀才可能是 Navidrome 原生接口 */
 function isNavidromePath(p: string): boolean {
   if (p === "/auth/login") return true;
-  return /^\/api\/(artist|album|song|playlist|star|unstar|cover|stream|keepalive)(\/|$)/.test(p);
+  return /^\/api\/(artist|album|song|playlist|star|unstar|cover|stream|keepalive|user|ping)(\/|$)/.test(p);
 }
 
 function normPath(pathname: string): string {
@@ -66,7 +123,9 @@ async function route(req: Request, env: Env, url: URL, p: string): Promise<Respo
   // Subsonic 协议（/rest/*）自己解析 u/p/t/s 鉴权，不能走网页 cookie 门禁
   if (p === "/rest" || p.startsWith("/rest/")) {
     const S = await Settings.load(env);
-    return await handleSubsonic(req, env, S, p);
+    const resp = await handleSubsonic(req, env, S, p);
+    await logClient(env, req, url, "subsonic", resp);
+    return resp;
   }
 
   // Navidrome 原生接口自带 token 鉴权，必须排在网页 cookie 门禁和静态兜底之前，
@@ -74,7 +133,10 @@ async function route(req: Request, env: Env, url: URL, p: string): Promise<Respo
   if (isNavidromePath(p)) {
     const S = await Settings.load(env);
     const nd = await handleNavidrome(req, env, S, p);
-    if (nd) return nd;
+    if (nd) {
+      await logClient(env, req, url, "navidrome", nd);
+      return nd;
+    }
   }
 
   // 静态资源兜底：交给 Workers Assets，找不到再回 index.html（前端是单文件 SPA）
@@ -121,11 +183,18 @@ async function route(req: Request, env: Env, url: URL, p: string): Promise<Respo
 
   if (p === "/api" || p.startsWith("/api/")) {
     const user = await checkWebSession(env, req);
-    if (!user) return fail(401, "Unauthorized");
+    if (!user) {
+      await logProbe(env, req, url, "api401", 401);
+      return fail(401, "Unauthorized");
+    }
     const S = await Settings.load(env);
     return handle(req, env, url, p, user, S);
   }
 
+  // 其他未知路径（如 /auth/xxx、客户端拼错的端点）也记下，否则客户端"连不上"时一片空白
+  if (p.startsWith("/auth/") || p.startsWith("/rest/") || p.startsWith("/api/")) {
+    await logProbe(env, req, url, "unknown", 0);
+  }
   return env.ASSETS.fetch(req);
 }
 

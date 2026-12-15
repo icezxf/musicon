@@ -15,6 +15,7 @@ import { alistClient } from "./alist";
 import { storageFor } from "./storage";
 import * as DB from "./db";
 import { lxGetSongURL, lxSingerDetail, ncmClient } from "./lx";
+import { ncmArtistDetailByName } from "./ncm-direct";
 import type { Settings } from "./settings";
 import type { Env, PlaylistRow, SongRow } from "./types";
 import { fetchT, num, shortId } from "./util";
@@ -288,8 +289,10 @@ function writeResp(ctx: Ctx, status: string, code: number, msg: string, body: Ob
     "@xmlns": "http://subsonic.org/restapi",
     "@status": status,
     "@version": "1.16.1",
-    "@type": "musicon-go",
-    "@serverVersion": "0.1.0",
+    // 客户端(音流等)会按 type/serverVersion 判断服务器类型，显示成未知类型会直接"连不上"。
+    // 我们实现的接口兼容 Navidrome，这里按 Navidrome 上报（与 Go 版故意的差异）。
+    "@type": "navidrome",
+    "@serverVersion": "0.58.0",
     "@openSubsonic": true,
   };
   if (msg) resp["error"] = { "@code": code, "@message": msg };
@@ -596,6 +599,23 @@ async function artistCover(ctx: Ctx, user: string, idRaw: string, size: number):
   const name = wantName || (await resolveArtistName(ctx, idRaw, user));
 
   if (name && name !== idRaw) {
+    // 1) 刮削缓存里的头像（最快、最可靠）
+    try {
+      const cached = await DB.loadArtist(ctx.env, name);
+      if (cached?.pic) {
+        const r = await proxyImage(cached.pic);
+        if (r) return r;
+      }
+    } catch { /* 缓存不可用 */ }
+    // 2) 按需 weapi 取网易云头像并写缓存
+    try {
+      const d = await ncmArtistDetailByName(name);
+      if (d.pic || d.bio) await DB.saveArtist(ctx.env, name, d.pic, d.bio, "wy-weapi");
+      if (d.pic) {
+        const r = await proxyImage(d.pic);
+        if (r) return r;
+      }
+    } catch { /* 继续回落 */ }
     try {
       const d = await ncmClient(ctx.env, ctx.S).getArtistDetail(name);
       if (d.pic) {
@@ -1412,6 +1432,15 @@ async function getArtistInfo(ctx: Ctx, user: string, key: string): Promise<Respo
         bio = d.bio;
         hasPic = !!d.pic;
       } catch { /* 洛雪也拿不到 */ }
+    }
+    // 兜底：按需走网易云 weapi 取简介+头像（扫描器没刮到的歌手也能显示）
+    if (!bio || !hasPic) {
+      try {
+        const d = await ncmArtistDetailByName(name);
+        if (d.bio) bio = d.bio;
+        if (d.pic) hasPic = true;
+        if (d.bio || d.pic) await DB.saveArtist(ctx.env, name, d.pic, d.bio, "wy-weapi");
+      } catch { /* 网易云取不到就算了 */ }
     }
   }
   if (hasPic) imgURL = `${base}/rest/getArtistImage?id=${encodeURIComponent(id)}`;

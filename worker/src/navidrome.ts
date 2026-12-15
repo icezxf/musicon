@@ -31,7 +31,9 @@ import {
   listPlaylists,
   listSongs,
   removeSongsFromPlaylist,
+  saveArtist,
 } from "./db";
+import { ncmArtistDetailByName } from "./ncm-direct";
 import type { Settings } from "./settings";
 import type { Env, SongRow } from "./types";
 import { json, num, shortId, timingSafeEqual } from "./util";
@@ -46,6 +48,7 @@ const OWNED: ReadonlySet<string> = new Set([
   "unstar",
   "cover",
   "stream",
+  "user",
 ]);
 
 /** Go 版到处用的「零值时间」：Navidrome 前端拿它表示"从未播放/收藏" */
@@ -184,7 +187,7 @@ async function saveSession(env: Env, token: string, username: string): Promise<v
  * 返回用户名，失败返回 null。
  */
 async function checkNdAuth(req: Request, env: Env, url: URL): Promise<string | null> {
-  const header = req.headers.get("x-nd-authorization") || "";
+  const header = req.headers.get("x-nd-authorization") || req.headers.get("authorization") || "";
   let token = "";
   if (header.startsWith("Bearer ")) token = header.slice("Bearer ".length);
   if (!token) token = url.searchParams.get("token") || "";
@@ -208,6 +211,46 @@ async function checkNdAuth(req: Request, env: Env, url: URL): Promise<string | n
  * 返回 null 表示"这条路不归我"，主控继续往下兜底。
  * 返回类型带 null 是刻意的：契约要求未覆盖的路径交给主控，`Promise<Response>` 装不下 null。
  */
+/** Navidrome 用户 id：用户名 md5（稳定，客户端会拿它调 /api/user/{id}） */
+function ndUserID(username: string): string {
+  return md5Hex(username);
+}
+
+type NdUser = { id: string; userName: string; name: string; email: string; isAdmin: boolean; lastLoginAt: null; lastAccessAt: null; createdAt: string; updatedAt: string; libraries: never[] };
+
+/** Navidrome /api/user 与 /api/user/{id}（客户端登录后取用户信息，缺了会显示权限不足） */
+async function handleUsers(env: Env, url: URL, sub: string, _user: string): Promise<Response> {
+  const rows = await env.DB.prepare("SELECT username, role, created_at FROM subsonic_users ORDER BY username")
+    .all<{ username: string; role: string; created_at: string }>();
+  const users: NdUser[] = (rows.results || []).map((r) => {
+    const created = (r.created_at || "").replace(" ", "T") + "Z";
+    return {
+      id: ndUserID(r.username),
+      userName: r.username,
+      name: r.username,
+      email: "",
+      isAdmin: r.role === "admin",
+      lastLoginAt: null,
+      lastAccessAt: null,
+      createdAt: created,
+      updatedAt: created,
+      libraries: [],
+    };
+  });
+  if (sub === "user") return json(paginate(users, url));
+  const id = decodeURIComponent(sub.slice("user/".length).split("/")[0] || "");
+  let hit = users.find((u) => u.id === id || u.userName === id);
+  if (!hit && id.startsWith("musicon-")) {
+    // 兼容旧登录响应里的 id（musicon-<token前8位>）：按会话前缀反查用户
+    const row = await env.DB.prepare(
+      "SELECT username FROM nd_sessions WHERE token LIKE ? ORDER BY rowid DESC LIMIT 1",
+    ).bind(id.slice("musicon-".length) + "%").first<{ username: string }>();
+    if (row) hit = users.find((u) => u.userName === row.username);
+  }
+  if (!hit) return json({ error: "not found" }, 404);
+  return json(hit);
+}
+
 export async function handleNavidrome(
   req: Request,
   env: Env,
@@ -224,6 +267,8 @@ export async function handleNavidrome(
   }
 
   if (path === "/auth/login") return await login(req, env);
+  // 音流等客户端会 GET /api/ping 探活（Navidrome 根 /ping 的心跳语义）
+  if (path === "/api/ping") return new Response(".", { status: 200, headers: { "content-type": "text/plain" } });
   if (path === "/api/keepalive/keepalive") {
     const user = await checkNdAuth(req, env, url);
     if (!user) return json({ error: "unauthorized" }, 401);
@@ -241,6 +286,7 @@ export async function handleNavidrome(
   // Go 的 route() 有 defer recover()，panic 时回 200 + "[]"。这里同样兜一层：
   // 一条脏数据（比如极长的歌名）不该让整个列表变成 500。
   try {
+    if (head === "user") return await handleUsers(env, url, sub, user);
     if (head === "stream") return await handleStream(env, S, url, sub);
     if (head === "cover") {
       // Go: /api/cover 精确匹配时落 switch default，回 "{}"
@@ -315,7 +361,13 @@ function hexToUtf8(s: string): string | null {
 
 async function login(req: Request, env: Env): Promise<Response> {
   if (req.method !== "POST") return text("Method not allowed", 405);
-  const body = await readJsonObject(req);
+  let body: Record<string, unknown> | null = await readJsonObject(req);
+  if (!body && (req.headers.get("content-type") || "").includes("application/x-www-form-urlencoded")) {
+    try {
+      const form = await req.clone().formData().catch(() => null);
+      if (form) body = { username: form.get("username"), password: form.get("password") };
+    } catch { /* ignore */ }
+  }
   if (!body) return text("Bad request", 400);
   const username = typeof body.username === "string" ? body.username : "";
   const password = typeof body.password === "string" ? body.password : "";
@@ -329,15 +381,15 @@ async function login(req: Request, env: Env): Promise<Response> {
   // 且在任意设备复用）。32 字节随机值，登录一次换一个；旧 token 到期自然失效。
   const tokenBuf = crypto.getRandomValues(new Uint8Array(32));
   const token = Array.from(tokenBuf, (b) => b.toString(16).padStart(2, "0")).join("");
-  const clientID = `musicon-${token.slice(0, 8)}`;
+  // Navidrome 的 login.id 是用户 id（客户端随后会 GET /api/user/{id}）；用稳定 id 而不是 token 前缀
+  const clientID = ndUserID(username);
   await saveSession(env, token, username);
 
   // 纳秒时间戳当 salt（Go 用 UnixNano）；Subsonic 那一侧只用它做 md5(password+salt) 校验
   const salt = (BigInt(Date.now()) * 1000000n + BigInt(Math.floor(Math.random() * 1000000))).toString();
   return json({
     id: clientID,
-    // Go 版对所有人硬编码 true；真正权限仍由 subsonic_users.role 决定，保持一致
-    isAdmin: true,
+    isAdmin: rec.role === "admin",
     name: username,
     token,
     username,
@@ -813,6 +865,15 @@ async function getArtistDetail(env: Env, id: string, user: string): Promise<Resp
     const cached = await loadArtist(env, artistName);
     if (cached) { bio = cached.bio || ""; pic = cached.pic || ""; }
   } catch { /* 缓存不可用 */ }
+  // 缓存没有就按需走网易云 weapi（音流点任意歌手都能看到简介/头像）
+  if (artistName && artistName !== "未知歌手" && (!bio || !pic)) {
+    try {
+      const d = await ncmArtistDetailByName(artistName);
+      if (d.bio) bio = d.bio;
+      if (d.pic) pic = d.pic;
+      if (d.bio || d.pic) await saveArtist(env, artistName, d.pic, d.bio, "wy-weapi");
+    } catch { /* 取不到就不显示 */ }
+  }
   const imgURL = pic && /^https?:\/\//i.test(pic) ? pic : "";
 
   const favArtists = await favoriteIDs(env, user, "artist");

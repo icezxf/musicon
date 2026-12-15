@@ -151,4 +151,30 @@ CREATE TABLE IF NOT EXISTS nd_sessions (
   username TEXT NOT NULL,
   expires_at TEXT NOT NULL
 );
+
+-- 139 直链与路径→fileId 缓存：避免每次播放都逐级列目录（实测 5~19 秒）
+CREATE TABLE IF NOT EXISTS drive139_cache (
+  provider TEXT NOT NULL,
+  path TEXT NOT NULL,
+  file_id TEXT NOT NULL DEFAULT '',
+  file_at INTEGER NOT NULL DEFAULT 0,
+  url TEXT NOT NULL DEFAULT '',
+  url_expires INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (provider, path)
+);
+
+-- 客户端协议诊断日志（最近 500 条滚动）：定位音流等客户端取艺术家/歌词等问题
+CREATE TABLE IF NOT EXISTS client_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  protocol TEXT NOT NULL DEFAULT '',
+  method TEXT NOT NULL DEFAULT '',
+  path TEXT NOT NULL DEFAULT '',
+  query TEXT NOT NULL DEFAULT '',
+  has_subsonic_auth INTEGER NOT NULL DEFAULT 0,
+  has_nd_auth INTEGER NOT NULL DEFAULT 0,
+  status INTEGER NOT NULL DEFAULT 0,
+  bio_len INTEGER NOT NULL DEFAULT 0,
+  note TEXT NOT NULL DEFAULT ''
+);
 `;

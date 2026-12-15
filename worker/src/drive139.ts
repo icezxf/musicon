@@ -299,12 +299,30 @@ export class Drive139 {
   }
 
   async url(path: string): Promise<string> {
+    const now = Date.now();
+    // 缓存：139 直链带 X-Amz-Expires（实测 900s）；路径→fileId 基本不变
+    let cached: { file_id?: string; file_at?: number; url?: string; url_expires?: number } | null = null;
+    try {
+      cached = await this.env.DB.prepare(
+        "SELECT file_id, file_at, url, url_expires FROM drive139_cache WHERE provider=? AND path=?",
+      )
+        .bind(this.providerId, path)
+        .first();
+    } catch { /* 表还没建就忽略 */ }
+    if (cached?.url && Number(cached.url_expires || 0) > now + 30_000) return cached.url;
+
     const ctx = await this.makeCtx();
     if (!ctx) throw new Error("139 未授权（settings.storage_providers 里缺 authorization）");
     const host = await this.personalHost(ctx);
     if (!host) throw new Error("139 路由发现失败（qryRoutePolicy 没返回 personal host）");
-    const fileId = await this.pathToFileId(ctx, path);
-    if (!fileId) throw new Error(`139 找不到路径: ${path}`);
+    let fileId = "";
+    if (cached?.file_id && now - Number(cached.file_at || 0) < 7 * 24 * 3600 * 1000) {
+      fileId = cached.file_id;
+    }
+    if (!fileId) {
+      fileId = (await this.pathToFileId(ctx, path)) || "";
+      if (!fileId) throw new Error(`139 找不到路径: ${path}`);
+    }
     const j = await this.signed(ctx, `${host}/file/getDownloadUrl`, { fileId });
     if (j?.code === "AUTH_EXPIRED") {
       await this.refresh();
@@ -312,6 +330,19 @@ export class Drive139 {
     }
     const u = pick139Url(j?.data as { cdnUrl?: string; url?: string });
     if (!u) throw new Error("139 没有返回直链");
+    let ttlMs = 8 * 60 * 1000;
+    try {
+      const exp = Number(new URL(u).searchParams.get("X-Amz-Expires") || "0");
+      if (exp > 60) ttlMs = Math.max(60, Math.min(exp - 60, 3600)) * 1000;
+    } catch { /* 用默认 */ }
+    try {
+      await this.env.DB.prepare(
+        `INSERT INTO drive139_cache(provider,path,file_id,file_at,url,url_expires) VALUES(?,?,?,?,?,?)
+         ON CONFLICT(provider,path) DO UPDATE SET file_id=excluded.file_id, file_at=excluded.file_at, url=excluded.url, url_expires=excluded.url_expires`,
+      )
+        .bind(this.providerId, path, fileId, now, u, now + ttlMs)
+        .run();
+    } catch { /* 缓存写失败不影响返回 */ }
     return u;
   }
 }

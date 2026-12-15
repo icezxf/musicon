@@ -5,7 +5,7 @@
  * （/api/search/get 等）带个 Referer 就能用，刮削器（cmd/scanner）也已验证过。
  * 端点口径与 ncm-api-rs（NeteaseCloudMusicApi 的 Rust 1:1 移植）一致。
  */
-import { weapiSongUrlRaw } from "./ncm-weapi";
+import { weapi, weapiSongUrlRaw } from "./ncm-weapi";
 import { fetchT, num, parseDur, strOf, truncate } from "./util";
 
 const NCM = "https://music.163.com";
@@ -84,6 +84,38 @@ export async function ncmLyric(songId: string): Promise<string> {
     lyric?: string;
   };
   return j?.lrc?.lyric || j?.lyric || "";
+}
+
+/** 歌手详情（weapi）：老接口没有简介字段，按需走 /weapi/artist/head/info/get 拿 briefDesc + 头像 */
+export async function ncmArtistDetailByName(name: string): Promise<{ name: string; pic: string; bio: string }> {
+  if (!name) throw new Error("empty name");
+  const j = (await get("/api/search/get", { s: name, type: "100", limit: "5" })) as {
+    result?: { artists?: Record<string, unknown>[] };
+  };
+  const list = j?.result?.artists ?? [];
+  const hit = list.find((a) => strOf(a, "name") === name) ?? list[0];
+  if (!hit) throw new Error(`未找到歌手: ${name}`);
+  const id = strOf(hit, "id");
+  const searchPic = strOf(hit, "picUrl");
+  const body = await weapi({ id });
+  const resp = await fetchT("https://music.163.com/weapi/artist/head/info/get?csrf_token=", {
+    method: "POST",
+    headers: {
+      "content-type": "application/x-www-form-urlencoded",
+      referer: "https://music.163.com/",
+      origin: "https://music.163.com",
+      "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36",
+    },
+    body: body.toString(),
+  }, 20000);
+  let data: { data?: { artist?: Record<string, unknown> } } = {};
+  try {
+    data = JSON.parse(await resp.text()) as typeof data;
+  } catch { /* ignore */ }
+  const a = data?.data?.artist ?? {};
+  const bio = String(a.briefDesc || "");
+  const pic = String(a.avatar || a.img1v1Url || searchPic || "");
+  return { name: String(a.name || name), pic, bio };
 }
 
 /** 歌手头像 + 简介（老接口没有简介字段，bio 留空） */
