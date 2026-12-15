@@ -2174,7 +2174,8 @@ function getProviderOptions(){
     const raw = (window.__settings || {}).storage_providers;
     providers = typeof raw === 'string' ? JSON.parse(raw) : (raw || []);
   } catch(e){ providers = []; }
-  return providers.filter(p => p.type === 'alist');
+  // 音源可以挂在任意存储驱动上（alist / 移动云盘 139 / …），不能只列 alist
+  return providers.filter(p => !p.type || p.type === 'alist' || p.type === '139');
 }
 
 function renderEditingPaths(){
