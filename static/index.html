@@ -92,7 +92,7 @@ input,select{font:inherit;color:inherit;background:none;border:0;outline:none}
   transition:padding-right .24s cubic-bezier(.4,0,.2,1)}
 .topbar-title{font-size:1.4286rem;font-weight:600;letter-spacing:-.2px;flex-shrink:0;max-width:clamp(120px,28vw,320px);
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.search-box{flex:1;max-width:clamp(240px,42vw,560px);display:flex;align-items:center;gap:8px;
+.search-box{flex:0 1 clamp(240px,30vw,440px);min-width:160px;max-width:440px;display:flex;align-items:center;gap:8px;
   background:var(--bg-2);border:1px solid var(--border);border-radius:var(--r);
   padding:0 12px;height:38px;transition:border-color .15s}
 .search-box:focus-within{border-color:var(--accent);background:var(--bg-1)}
@@ -1413,7 +1413,7 @@ function updateCounters(){
   if (cntTot) cntTot.textContent = state.filtered.length;
   // 未选中时不显示「已选 0 首 / 共 N 首」，省一行空间
   const selInfo = document.querySelector('.sel-info');
-  if (selInfo) selInfo.style.display = n > 0 ? '' : 'none';
+  if (selInfo) selInfo.style.display = '';
   if (abCnt) abCnt.textContent = n;
   const ab = document.getElementById('actionbar');
   if (ab) ab.classList.toggle('show', n > 0 && state.mainView === 'songs');
@@ -1989,7 +1989,7 @@ function renderStorageForm(st){
       +   '<button class="btn-ghost btn-del" data-idx="' + idx + '">删除</button>'
       + '</div>'
       + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:12px">'
-      +   '<label><div class="lbl">ID</div><input class="input" data-field="id" value="' + esc(p.id || '') + '"></label>'
+      +   '<label><div class="lbl">ID（音源引用，勿随意修改）</div><input class="input" data-field="id" readonly style="opacity:.75" value="' + esc(p.id || '') + '"></label>'
       +   '<label><div class="lbl">类型</div><select class="select" data-field="type">'
       +     typeOpts.map(function(t){ return '<option value="' + t + '"' + (t === p.type ? ' selected' : '') + '>' + esc(typeLabels[t] || t) + '</option>'; }).join('')
       +     (p.type && !typeOpts.includes(p.type) ? '<option value="' + esc(p.type) + '" selected>⚠ ' + esc(p.type) + '（不再支持）</option>' : '')
