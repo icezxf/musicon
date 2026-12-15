@@ -851,7 +851,11 @@ body:not(.np-open) .list-wrap{padding-bottom:100px}
 
     <div class="list-wrap" id="view-playlists" style="display:none">
       <div style="padding:6px 0 16px">
-        <b style="display:block;font-size:14px;margin-bottom:8px">我的歌单</b>
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
+          <b style="font-size:1rem">我的歌单</b>
+          <div style="flex:1"></div>
+          <button class="btn-primary" id="btn-new-playlist-tab" type="button" style="min-height:32px;padding:4px 12px">+ 新建歌单</button>
+        </div>
         <div class="pl-grid" id="playlists-grid"></div>
       </div>
     </div>
@@ -3468,11 +3472,10 @@ async function boot(){
     $('#list-body').innerHTML = '<div class="empty"><div class="empty-title">加载失败</div><div class="empty-sub">' + esc(e.message) + '</div></div>';
   }
 }
-$('#btn-new-playlist').addEventListener('click', () => {
-  $('#pl-modal').classList.add('show');
-  setTimeout(() => $('#pl-new-name').focus(), 100);
-});
 $('#pl-cancel').addEventListener('click', () => $('#pl-modal').classList.remove('show'));
+const _openNewPl = () => { $('#pl-modal').classList.add('show'); $('#pl-new-name').value=''; setTimeout(()=>$('#pl-new-name').focus(), 100); };
+$('#btn-new-playlist').addEventListener('click', _openNewPl);
+$('#btn-new-playlist-tab').addEventListener('click', _openNewPl);
 $('#pl-submit').addEventListener('click', createPlaylist);
 $('#pl-modal').addEventListener('click', e => { if (e.target.id === 'pl-modal') e.target.classList.remove('show'); });
 $('#pl-new-name').addEventListener('keydown', e => { if (e.key === 'Enter') createPlaylist(); });
