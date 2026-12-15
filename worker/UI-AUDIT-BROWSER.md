@@ -95,3 +95,12 @@
 - setViewTitle 现在给非歌曲视图加 body.simple-top、隐藏 topbar-actions 和搜索框、显示标题
 - 顶栏 43px→40px，内容区从 86px 开始（标题 + 各视图自带搜索计数条），不再重叠/空白
 - 修 CSS !important 冲突：.topbar-actions 的 display:grid !important 会覆盖 inline style=none
+
+## 第七轮：字号/图标随屏幕自适应
+
+107 处写死 px 字号是「手机正好、平板/电脑显小」的根因。
+- 全部 font-size 转 rem（÷14），根字号响应：手机14px / ≥900 15px / ≥1400 16px / ≥1900 17px
+- 关键图标/封面改 em：封面 30→38→42px、导航图标、按钮图标随之放大
+- 修 rem 自引用 bug（html font-size:1rem 会回退默认16px）→ 根元素固定 px
+- 实测标题字号：390屏13px / 768屏13.5 / 1024屏15 / 1440屏16 / 1920屏17
+- smoke 22/22
