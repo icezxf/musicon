@@ -418,6 +418,13 @@ func (w *worker) providers() (map[string]string, error) {
 	return m, nil
 }
 
+// saveArtist 把歌手简介/头像写入 Worker 的 artist_cache
+func (w *worker) saveArtist(name, pic, bio string) error {
+	return w.do("POST", "/admin/artist", map[string]any{
+		"name": name, "pic": pic, "bio": bio, "source": "scanner",
+	}, nil)
+}
+
 // prune 通知 Worker 清理本次扫描范围内已不存在的歌曲
 func (w *worker) prune(scope []pathCfg, keepIDs []string) (int, error) {
 	var out struct {
@@ -562,16 +569,17 @@ func resolvePaths(cfg config, w *worker) ([]pathCfg, error) {
 // ============ 扫描 ============
 
 type scanner struct {
-	cfg       config
-	w         *worker
-	settings  map[string]string
-	kinds     map[string]string
-	storages  map[string]lister
-	index     map[string]indexRow
-	coverSet  map[string]bool
-	seen      map[string]bool // 本次扫描见到的音频路径（用于清理已删除的旧歌）
-	scrapeWG  sync.WaitGroup  // 等待在途刮削完成（flush 前必须等）
-	scrapeSem chan struct{}   // 并发闸门
+	cfg        config
+	w          *worker
+	settings   map[string]string
+	kinds      map[string]string
+	storages   map[string]lister
+	index      map[string]indexRow
+	coverSet   map[string]bool
+	seen       map[string]bool // 本次扫描见到的音频路径（用于清理已删除的旧歌）
+	scrapeWG   sync.WaitGroup  // 等待在途刮削完成（flush 前必须等）
+	scrapeSem  chan struct{}   // 并发闸门
+	artistDone map[string]bool // 已抓过简介的歌手（避免重复请求）
 
 	mu        sync.Mutex
 	songs     []song
@@ -842,6 +850,42 @@ func (s *scanner) maybeScrape(sg *song) {
 	s.mu.Unlock()
 	log.Printf("[scrape] NCM %s -> artist=%q album=%q year=%d track=%d lyric=%v cover=%v",
 		sg.Title, sg.Artist, sg.Album, sg.Year, sg.TrackNumber, sg.Lyrics != "", sg.CoverArt != "")
+	// 艺术家简介：每个歌手只抓一次，写入 Worker 的 artist_cache
+	if s.cfg.Scrape && sg.Artist != "" {
+		for _, name := range splitArtists(sg.Artist) {
+			s.mu.Lock()
+			if s.artistDone[name] {
+				s.mu.Unlock()
+				continue
+			}
+			s.artistDone[name] = true
+			s.scrapeWG.Add(1)
+			s.mu.Unlock()
+			go func(n string) { defer s.scrapeWG.Done(); s.scrapeArtistBio(n) }(name)
+		}
+	}
+}
+
+// scrapeArtistBio 抓单个歌手的简介+头像，写进 Worker 的 artist_cache
+func (s *scanner) scrapeArtistBio(name string) {
+	bio, pic, err := ncmArtistDetail(name)
+	if err != nil || bio == "" {
+		return
+	}
+	_ = s.w.saveArtist(name, pic, bio)
+}
+
+func splitArtists(v string) []string {
+	parts := strings.FieldsFunc(v, func(r rune) bool {
+		return r == '/' || r == ',' || r == '&' || r == '、' || r == ';' || r == '；' || r == '，'
+	})
+	out := make([]string, 0, len(parts))
+	for _, x := range parts {
+		if t := strings.TrimSpace(x); t != "" {
+			out = append(out, t)
+		}
+	}
+	return out
 }
 
 // saveCover 存两档缩略图（96/500）+ 原图；同一张图只传一次

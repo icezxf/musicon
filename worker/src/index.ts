@@ -369,11 +369,16 @@ async function handle(
   if (p === "/api/artist/photo" && method === "GET") {
     const name = url.searchParams.get("name") || "";
     if (!name) return fail(400, "name required");
+    // 优先读扫描器刮削写入的缓存（含简介），没有再回落网易云直连
+    const cached = await DB.loadArtist(env, name);
+    if (cached?.bio) {
+      return json({ name, pic: cached.pic, bio: cached.bio, source: cached.source || "scanner" });
+    }
     try {
       const d = await ncmArtist(name);
-      return json({ name: d.name, pic: d.pic, bio: d.bio, source: d.source });
+      return json({ name: d.name, pic: d.pic || (cached?.pic || ""), bio: d.bio || (cached?.bio || ""), source: d.source });
     } catch {
-      return json({ name, pic: "", bio: "", source: "none" });
+      return json({ name, pic: cached?.pic || "", bio: cached?.bio || "", source: cached ? "scanner" : "none" });
     }
   }
   if (p === "/api/artist/refresh" && method === "POST") {
@@ -389,11 +394,13 @@ async function handle(
   if (p === "/api/artist/image" && method === "GET") {
     const name = url.searchParams.get("name") || "";
     if (!name) return new Response("not found", { status: 404 });
-    let pic = "";
-    try {
-      pic = (await ncmArtist(name)).pic;
-    } catch {
+    let pic = (await DB.loadArtist(env, name))?.pic || "";
+    if (!pic) {
+      try {
+        pic = (await ncmArtist(name)).pic;
+      } catch {
       /* ignore */
+    }
     }
     if (!pic) return new Response("not found", { status: 404 });
     return proxyImage(pic);
