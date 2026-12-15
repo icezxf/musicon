@@ -498,6 +498,7 @@ function coverTypeOf(name: string): string {
   return "image/jpeg";
 }
 
+/** 音频 stream/download 走这里：只 302 到直链，Worker 不碰音频字节流 */
 function redirect(url: string, cache = "no-store"): Response {
   return new Response(null, { status: 302, headers: { location: url, "cache-control": cache } });
 }

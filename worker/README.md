@@ -13,6 +13,12 @@ GitHub Actions ──> AList/OpenList 遍历 + Range 读文件头 + 解析标签
               ──> Worker /admin/tasks/* （回写扫描进度）
 ```
 
+## 架构红线：音频只做 302
+
+音频 stream/download **只返回 302 + Location**，让浏览器/客户端直接从网盘 CDN 拉流。
+Worker **不中转任何音频字节、不做任何转码**（这样不花 egress、不撞 CPU 限制）。
+封面、头像、元数据不受此约束：封面存 R2、歌手头像可代理、刮削与元数据正常读写。
+
 ## 目录
 
 | 路径 | 说明 |

@@ -662,6 +662,11 @@ async function coverRaw(env: Env, p: string): Promise<Response> {
 
 // ==================== 播放 ====================
 
+/**
+ * 音频播放的唯一形态：302 跳转到网盘直链。
+ * 架构红线：音频绝不经过 Worker 中转、绝不转码 —— 只返回 302 + Location，
+ * 让浏览器/客户端直接从 CDN 拉流（封面/头像走 R2 与代理，不受此约束）。
+ */
 async function songStream(req: Request, env: Env, id: string): Promise<Response> {
   const user = await checkWebSession(env, req);
   if (!user) return fail(401, "Unauthorized");

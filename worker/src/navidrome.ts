@@ -433,6 +433,7 @@ async function handleStar(
 
 // ==================== 音频流 302 ====================
 
+/** 音频只做 302 跳转：不代理、不转码，音频字节流不进 Worker */
 async function handleStream(env: Env, S: Settings, url: URL, sub: string): Promise<Response> {
   let songID = url.searchParams.get("id") || "";
   if (!songID && sub.startsWith("stream/")) songID = sub.slice("stream/".length);
