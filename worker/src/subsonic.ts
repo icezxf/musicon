@@ -1012,7 +1012,7 @@ async function getAlbum(ctx: Ctx, user: string): Promise<Response> {
 
 async function getSong(ctx: Ctx, user: string): Promise<Response> {
   const id = ctx.q1("id");
-  const s = await DB.getSong(ctx.env, id);
+  const s = await DB.getSong(ctx.env, stripMf(id));
   if (!s) return writeErr(ctx, 70, "Song not found");
   if (!(await DB.userCanSeeSong(ctx.env, user, s.id))) return writeErr(ctx, 50, "无权访问");
   return writeOK(ctx, { song: songToMap(s) });
@@ -1128,7 +1128,7 @@ async function lxPlayURL(S: Settings, s: SongRow): Promise<string> {
 
 async function stream(ctx: Ctx, user: string): Promise<Response> {
   const id = ctx.q1("id");
-  const s = await DB.getSong(ctx.env, id);
+  const s = await DB.getSong(ctx.env, stripMf(id));
   if (!s) return writeErr(ctx, 70, "Song not found");
   if (!(await DB.userCanSeeSong(ctx.env, user, s.id))) return writeErr(ctx, 50, "无权访问");
 
@@ -1289,7 +1289,7 @@ async function getLyricsLegacy(ctx: Ctx, user: string): Promise<Response> {
 
   let song: SongRow | null = null;
   if (id) {
-    const s = await DB.getSong(ctx.env, id);
+    const s = await DB.getSong(ctx.env, stripMf(id));
     if (s && (await DB.userCanSeeSong(ctx.env, user, s.id))) song = s;
   }
   if (!song && (artist || title)) {
@@ -1349,7 +1349,7 @@ async function getLyricsBySongId(ctx: Ctx, user: string): Promise<Response> {
   if (!(await DB.userCanSeeSong(ctx.env, user, id))) {
     return writeOK(ctx, { lyricsList: { structuredLyrics: [] } });
   }
-  const s = await DB.getSong(ctx.env, id);
+  const s = await DB.getSong(ctx.env, stripMf(id));
   if (!s || !s.lyrics) return writeOK(ctx, { lyricsList: { structuredLyrics: [] } });
 
   const lines = parseLRC(s.lyrics);
@@ -1658,6 +1658,9 @@ async function getScanStatus(ctx: Ctx): Promise<Response> {
   const count = typeof t["processed"] === "number" ? t["processed"] : 0;
   return writeOK(ctx, { scanStatus: { "@scanning": scanning, "@count": count } });
 }
+
+/** Subsonic 客户端常给 id 加 mf-（musicFolder）前缀，查库前统一去掉 */
+function stripMf(id: string): string { return id.startsWith("mf-") ? id.slice(3) : id; }
 
 // ==================== 入口 ====================
 
