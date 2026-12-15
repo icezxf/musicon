@@ -2285,18 +2285,12 @@ async function loadSettings(){
     box.innerHTML = ''
       + renderSourcesForm()
       + renderStorageForm(window.__providerState)
-      + renderFormSection('NCM 音源', [
-          { key: 'ncm_mode', label: '模式', value: st.ncm_mode || 'internal', type: 'select', options: [
-              { value: 'internal', label: '内置（使用打包的 ncm-server）' },
-              { value: 'external', label: '外部（连接已有的 ncm-api-rs 服务）' }
-            ]},
-          { key: 'ncm_embedded_port', label: '内置端口（仅内置模式生效）', value: st.ncm_embedded_port || '3000', placeholder: '3000' },
-          { key: 'ncm_server_url', label: '服务地址（仅外部模式生效）', value: st.ncm_server_url || '', placeholder: 'http://ncm-api:3000' }
-        ], 'ncm')
-      + renderFormSection('LX 音源', [
-          { key: 'lx_server_url', label: '服务地址', value: st.lx_server_url, placeholder: 'http://127.0.0.1:9527' },
-          { key: 'lx_custom_source_username', label: '自定义源归属用户', value: st.lx_custom_source_username, placeholder: 'open' }
-        ], 'lx')
+      + '<div class="card" style="padding:16px;margin:14px 0"><div style="font-weight:700;margin-bottom:6px">在线音源 / 刮削</div>'
+      + '<div style="font-size:13px;color:var(--muted);line-height:1.7">'
+      + '元数据刮削已内置：扫描时自动直连网易云公开接口抓取标题、歌手、专辑、发行年、曲序与歌词，'
+      + '无需另外部署 NCM 服务或 lxserver，也无需在这里配置地址。'
+      + '在线搜索使用的同一套内置音源，配置留空即可。'
+      + '</div></div>'
       + renderFormSection('缓存与其他', [
           { key: 'range_size_kb', label: 'Range 读取(KB)', value: st.range_size_kb, placeholder: '1024' },
           { key: 'cache_ttl_min', label: '缓存 TTL(分钟)', value: st.cache_ttl_min, placeholder: '30' },
@@ -2368,7 +2362,7 @@ function bindSectionSaves(){
           method: 'POST', headers: {'Content-Type':'application/json'},
           body: JSON.stringify(data)
         });
-        toast('已保存，切换 NCM 模式需重启容器生效', 'ok');
+        toast('已保存', 'ok');
         await loadSettings();
       } catch (e){
         toast('保存失败：' + e.message, 'err');

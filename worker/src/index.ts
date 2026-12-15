@@ -9,7 +9,7 @@ import {
   sessionCookie,
 } from "./auth";
 import * as DB from "./db";
-import { lxGetLyric, lxGetSongURL, lxSearch, lxSingerDetail, ncmClient } from "./lx";
+import { ncmArtist, ncmLyric, ncmSearch, ncmSongUrl } from "./ncm-direct";
 import { handleNavidrome } from "./navidrome";
 import { handleSubsonic } from "./subsonic";
 import { Settings } from "./settings";
@@ -336,13 +336,7 @@ async function handle(
     const name = url.searchParams.get("name") || "";
     if (!name) return fail(400, "name required");
     try {
-      const d = await ncmClient(env, S).getArtistDetail(name);
-      if (d.pic || d.bio) return json({ name: d.name, pic: d.pic, bio: d.bio, source: "ncm" });
-    } catch {
-      /* 回落到 lx */
-    }
-    try {
-      const d = await lxSingerDetail(env, S, name);
+      const d = await ncmArtist(name);
       return json({ name: d.name, pic: d.pic, bio: d.bio, source: d.source });
     } catch {
       return json({ name, pic: "", bio: "", source: "none" });
@@ -352,7 +346,7 @@ async function handle(
     const body = (await req.json().catch(() => ({}))) as { name?: string };
     if (!body.name) return fail(400, "name required");
     try {
-      const d = await lxSingerDetail(env, S, body.name, true);
+      const d = await ncmArtist(body.name);
       return json({ ok: true, name: d.name, pic: d.pic, source: d.source });
     } catch (e) {
       return fail(502, String((e as Error).message));
@@ -363,16 +357,9 @@ async function handle(
     if (!name) return new Response("not found", { status: 404 });
     let pic = "";
     try {
-      pic = (await ncmClient(env, S).getArtistDetail(name)).pic;
+      pic = (await ncmArtist(name)).pic;
     } catch {
       /* ignore */
-    }
-    if (!pic) {
-      try {
-        pic = (await lxSingerDetail(env, S, name)).pic;
-      } catch {
-        /* ignore */
-      }
     }
     if (!pic) return new Response("not found", { status: 404 });
     return proxyImage(pic);
@@ -450,7 +437,8 @@ async function handle(
     if (!kw) return fail(400, "keyword required");
     const source = url.searchParams.get("source") || "wy";
     try {
-      const songs = await lxSearch(S, kw, source, num(url.searchParams.get("page")), num(url.searchParams.get("limit")));
+      // 内置网易云直连，忽略外部 lx/ncm 服务
+      const songs = await ncmSearch(kw, source, num(url.searchParams.get("page")), num(url.searchParams.get("limit")));
       return json({
         source,
         count: songs.length,
@@ -474,7 +462,7 @@ async function handle(
     const songId = url.searchParams.get("songId") || "";
     if (!source || !songId) return fail(400, "source and songId required");
     try {
-      return json({ source, songId, lyric: await lxGetLyric(S, songId, source) });
+      return json({ source, songId, lyric: await ncmLyric(songId) });
     } catch (e) {
       return fail(502, String((e as Error).message));
     }
@@ -485,20 +473,9 @@ async function handle(
       quality?: string;
     };
     if (!body.songInfo) return fail(400, "songInfo required");
-    const src = strOf(body.songInfo, "source");
-    if (src === "wy") {
-      const songID = strOf(body.songInfo, "id") || strOf(body.songInfo, "songmid");
-      if (songID) {
-        try {
-          const u = await ncmClient(env, S).getSongURL(songID);
-          if (u) return json({ url: u });
-        } catch {
-          /* 回落 lx */
-        }
-      }
-    }
     try {
-      return json({ url: await lxGetSongURL(S, body.songInfo, body.quality || "") });
+      const songID = strOf(body.songInfo, "id") || strOf(body.songInfo, "songmid") || strOf(body.songInfo, "songId");
+      return json({ url: await ncmSongUrl(songID) });
     } catch (e) {
       return fail(502, String((e as Error).message));
     }
@@ -524,18 +501,10 @@ async function handle(
     return json({ imported, skipped });
   }
   if (p === "/api/lx/status" && method === "GET") {
-    let lxOK = false;
-    try {
-      const resp = await fetchT(`${S.lxURL()}/api/music/search?source=wy&name=test&type=song&limit=1`, {}, 8000);
-      await resp.text();
-      lxOK = resp.status === 200;
-    } catch {
-      /* ignore */
-    }
-    const ncmOK = await ncmClient(env, S).isAvailable();
+    // 音源已内置（直连网易云公开接口），不再依赖独立的 lxserver / ncm-server
     return json({
-      lx: { running: lxOK, url: S.lxURL() },
-      ncm: { running: ncmOK, url: S.ncmURL() },
+      lx: { running: true, url: "builtin-netease" },
+      ncm: { running: true, url: "builtin-netease" },
     });
   }
 
@@ -682,7 +651,7 @@ async function songStream(req: Request, env: Env, id: string): Promise<Response>
   try {
     if (s.fmt === "VIRTUAL" || s.id.startsWith("lxv-")) {
       const S = await Settings.load(env);
-      const url = await lxPlayURL(S, s);
+      const url = await virtualPlayURL(s);
       return new Response(null, { status: 302, headers: { location: url, "cache-control": "no-store" } });
     }
     const S = await Settings.load(env);
@@ -692,24 +661,19 @@ async function songStream(req: Request, env: Env, id: string): Promise<Response>
   } catch (e) {
     const msg = String((e as Error).message);
     if (s.fmt === "VIRTUAL" || s.id.startsWith("lxv-")) {
-      return fail(501, `在线歌曲播放需要 lxserver 配置自定义音源：${msg}`);
+      return fail(502, `在线歌曲播放失败：${msg}`);
     }
     return fail(500, msg);
   }
 }
 
-async function lxPlayURL(S: Settings, s: SongRow): Promise<string> {
+async function virtualPlayURL(s: SongRow): Promise<string> {
+  // 虚拟歌 id: lxv-<source>-<mid>，取 mid 直接找网易云要直链
   const rest = s.id.replace(/^lxv-/, "");
   const i = rest.indexOf("-");
   if (i < 0) throw new Error("invalid virtual id");
-  const source = rest.slice(0, i);
-  const midStr = rest.slice(i + 1);
-  const mid = /^\d+$/.test(midStr) ? Number(midStr) : midStr;
-  return await lxGetSongURL(
-    S,
-    { source, songmid: mid, name: s.title, singer: s.artist, albumName: s.album },
-    "320k",
-  );
+  const mid = rest.slice(i + 1);
+  return await ncmSongUrl(mid);
 }
 
 async function proxyImage(rawURL: string): Promise<Response> {
