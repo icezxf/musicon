@@ -8,23 +8,29 @@ const SONG_COLUMNS_NO_LYRIC = `${SONG_COLUMNS}, '' AS lyrics`;
 
 // ============ 歌曲 ============
 
-export async function listSongs(env: Env, username: string, role: string): Promise<SongRow[]> {
+export async function listSongs(
+  env: Env,
+  username: string,
+  role: string,
+  withLyrics = false,
+): Promise<SongRow[]> {
+  const cols = withLyrics ? `${SONG_COLUMNS}, lyrics` : SONG_COLUMNS_NO_LYRIC;
   if (role === "admin") {
     const r = await env.DB.prepare(
-      `SELECT ${SONG_COLUMNS_NO_LYRIC} FROM songs ORDER BY updated_at DESC`,
+      `SELECT ${cols} FROM songs ORDER BY updated_at DESC`,
     ).all<SongRow>();
     return r.results || [];
   }
   const allowed = await getUserSources(env, username);
   if (allowed.length === 0) {
     const r = await env.DB.prepare(
-      `SELECT ${SONG_COLUMNS_NO_LYRIC} FROM songs WHERE source_id='' ORDER BY updated_at DESC`,
+      `SELECT ${cols} FROM songs WHERE source_id='' ORDER BY updated_at DESC`,
     ).all<SongRow>();
     return r.results || [];
   }
   const ph = allowed.map(() => "?").join(",");
   const r = await env.DB.prepare(
-    `SELECT ${SONG_COLUMNS_NO_LYRIC} FROM songs WHERE source_id='' OR source_id IN (${ph}) ORDER BY updated_at DESC`,
+    `SELECT ${cols} FROM songs WHERE source_id='' OR source_id IN (${ph}) ORDER BY updated_at DESC`,
   )
     .bind(...allowed)
     .all<SongRow>();

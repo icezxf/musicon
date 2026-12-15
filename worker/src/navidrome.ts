@@ -595,6 +595,7 @@ type SongLike = Pick<
   | "bitrate"
   | "channels"
   | "file_size"
+  | "lyrics"
 >;
 
 function cleanSongMeta(s: SongLike): SongMeta {
@@ -709,7 +710,8 @@ type NamedRow = { name: string } & Record<string, unknown>;
 /** Go 的 visibleSongs：admin 全量，普通用户按 user_sources 白名单（listSongs 已实现） */
 async function visibleSongs(env: Env, user: string): Promise<SongRow[]> {
   const role = await getUserRole(env, user);
-  return await listSongs(env, user, role);
+  // Navidrome 客户端要显示歌词，这里需要真实 lyrics（网页 API 不需要，故默认不带）
+  return await listSongs(env, user, role, true);
 }
 
 // ==================== 歌手 ====================
@@ -1109,6 +1111,41 @@ async function getSongDetail(env: Env, id: string, user: string): Promise<Respon
   return json(songObj(found, aID, arID, starredMap.has(found.id), nowStr));
 }
 
+/** LRC 文本转 Navidrome 的 lyrics JSON（音流会 JSON.parse 后按 start 毫秒滚动） */
+function navidromeLyrics(lrc?: string): string {
+  if (!lrc || !lrc.trim()) {
+    return '[{"lang":"xxx","line":[{"start":0,"value":" "}],"synced":false}]';
+  }
+  type L = { start: number; value: string };
+  const lines: L[] = [];
+  const re = /\[(\d{1,3}):(\d{1,2})(?:\.(\d{1,3}))?\]/g;
+  for (const raw of lrc.split("\n")) {
+    const line = raw.trim();
+    if (!line) continue;
+    const matches = [...line.matchAll(re)];
+    if (!matches.length) {
+      // 跳过 LRC 元数据标签（[ti:]/[ar:]/[al:]/[by:]/[offset:] 等），它们不是歌词
+      if (/^\[(ti|ar|al|by|offset|length|re|ve|encoding|kana)\s*:/i.test(line)) continue;
+      lines.push({ start: -1, value: line });
+      continue;
+    }
+    const text = line.replace(re, "").trim();
+    if (!text) continue;
+    for (const m of matches) {
+      const mm = Number(m[1]) || 0;
+      const ss = Number(m[2]) || 0;
+      let frac = m[3] ?? "0";
+      while (frac.length < 3) frac += "0";
+      const start = (mm * 60 + ss) * 1000 + (Number(frac.slice(0, 3)) || 0);
+      lines.push({ start, value: text });
+    }
+  }
+  if (!lines.length) {
+    return '[{"lang":"xxx","line":[{"start":0,"value":" "}],"synced":false}]';
+  }
+  return JSON.stringify([{ lang: "xxx", line: lines, synced: lines.some((l) => l.start >= 0) }]);
+}
+
 function songObj(
   s: SongLike,
   aID: string,
@@ -1157,8 +1194,8 @@ function songObj(
     orderArtistName: meta.artist,
     orderAlbumArtistName: meta.albumArtist,
     compilation: false,
-    // Navidrome 前端会 JSON.parse 这个字段；Go 版就是塞一段占位歌词
-    lyrics: '[{"lang":"xxx","line":[{"start":0,"value":" "}],"synced":false}]',
+    // 真实歌词：LRC → Navidrome lyrics JSON（无歌词时回退占位）
+    lyrics: navidromeLyrics(s.lyrics),
     rgAlbumGain: -6.4,
     rgAlbumPeak: 0.810242,
     rgTrackGain: -6.4,

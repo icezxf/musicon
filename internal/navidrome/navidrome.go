@@ -19,6 +19,7 @@ import (
 	"github.com/icezxf/musicon-go/internal/auth"
 	"github.com/icezxf/musicon-go/internal/config"
 	"github.com/icezxf/musicon-go/internal/db"
+	"github.com/icezxf/musicon-go/internal/meta"
 )
 
 type Handler struct {
@@ -221,12 +222,18 @@ func (h *Handler) handleStar(w http.ResponseWriter, r *http.Request, user string
 			ids = append(ids, id)
 		}
 	}
-	if aid := r.URL.Query().Get("albumId"); aid != "" { albumIds = append(albumIds, aid) }
-	if arid := r.URL.Query().Get("artistId"); arid != "" { artistIds = append(artistIds, arid) }
+	if aid := r.URL.Query().Get("albumId"); aid != "" {
+		albumIds = append(albumIds, aid)
+	}
+	if arid := r.URL.Query().Get("artistId"); arid != "" {
+		artistIds = append(artistIds, arid)
+	}
 
 	isStar := strings.HasSuffix(r.URL.Path, "/star")
 	val := 0
-	if isStar { val = 1 }
+	if isStar {
+		val = 1
+	}
 
 	if len(albumIds) > 0 || len(artistIds) > 0 {
 		ids = nil
@@ -276,7 +283,9 @@ func (h *Handler) getStarredMap() map[string]bool {
 	if rows, err := h.DB.DB.Query("SELECT id FROM songs WHERE starred = 1"); err == nil {
 		for rows.Next() {
 			var id string
-			if rows.Scan(&id) == nil { m[id] = true }
+			if rows.Scan(&id) == nil {
+				m[id] = true
+			}
 		}
 		rows.Close()
 	}
@@ -288,7 +297,9 @@ func (h *Handler) getFavoriteAlbums(user string) map[string]bool {
 	if rows, err := h.DB.DB.Query("SELECT item_id FROM user_favorites WHERE username = ? AND kind = 'album'", user); err == nil {
 		for rows.Next() {
 			var id string
-			if rows.Scan(&id) == nil { m[id] = true }
+			if rows.Scan(&id) == nil {
+				m[id] = true
+			}
 		}
 		rows.Close()
 	}
@@ -300,7 +311,9 @@ func (h *Handler) getFavoriteArtists(user string) map[string]bool {
 	if rows, err := h.DB.DB.Query("SELECT item_id FROM user_favorites WHERE username = ? AND kind = 'artist'", user); err == nil {
 		for rows.Next() {
 			var id string
-			if rows.Scan(&id) == nil { m[id] = true }
+			if rows.Scan(&id) == nil {
+				m[id] = true
+			}
 		}
 		rows.Close()
 	}
@@ -311,15 +324,31 @@ func (h *Handler) getFavoriteArtists(user string) map[string]bool {
 
 func (h *Handler) handleStream(w http.ResponseWriter, r *http.Request) {
 	songID := r.URL.Query().Get("id")
-	if songID == "" { songID = strings.TrimPrefix(strings.TrimSuffix(r.URL.Path, "/"), "/api/stream/") }
-	if songID == "" { http.Error(w, "missing id", http.StatusBadRequest); return }
+	if songID == "" {
+		songID = strings.TrimPrefix(strings.TrimSuffix(r.URL.Path, "/"), "/api/stream/")
+	}
+	if songID == "" {
+		http.Error(w, "missing id", http.StatusBadRequest)
+		return
+	}
 	song, err := h.DB.GetSong(songID)
-	if err != nil { http.Error(w, "song not found", http.StatusNotFound); return }
-	if strings.HasPrefix(song.ID, "lxv-") || song.Fmt == "VIRTUAL" { http.Error(w, "virtual songs not supported", http.StatusNotImplemented); return }
+	if err != nil {
+		http.Error(w, "song not found", http.StatusNotFound)
+		return
+	}
+	if strings.HasPrefix(song.ID, "lxv-") || song.Fmt == "VIRTUAL" {
+		http.Error(w, "virtual songs not supported", http.StatusNotImplemented)
+		return
+	}
 	providerID := song.ProviderID
-	if providerID == "" { providerID = "alist-1" }
+	if providerID == "" {
+		providerID = "alist-1"
+	}
 	rawURL, err := h.AList.Get(providerID).GetRawURL(song.Path)
-	if err != nil { http.Error(w, "stream error", http.StatusInternalServerError); return }
+	if err != nil {
+		http.Error(w, "stream error", http.StatusInternalServerError)
+		return
+	}
 	w.Header().Set("Cache-Control", "private, max-age=60")
 	w.Header().Set("Accept-Ranges", "bytes")
 	http.Redirect(w, r, rawURL, http.StatusFound)
@@ -329,32 +358,62 @@ func (h *Handler) handleStream(w http.ResponseWriter, r *http.Request) {
 
 func cleanSongMeta(s db.Song) (album, artist, albumArtist, title, suffix string) {
 	album = strings.TrimSpace(s.Album)
-	if album == "" { album = "未知专辑" }
+	if album == "" {
+		album = "未知专辑"
+	}
 	artist = strings.TrimSpace(s.Artist)
-	if artist == "" { artist = "未知歌手" }
+	if artist == "" {
+		artist = "未知歌手"
+	}
 	albumArtist = strings.TrimSpace(s.AlbumArtist)
-	if albumArtist == "" { albumArtist = artist }
+	if albumArtist == "" {
+		albumArtist = artist
+	}
 	title = strings.TrimSpace(s.Title)
-	if title == "" { title = "未知歌曲" }
+	if title == "" {
+		title = "未知歌曲"
+	}
 	suffix = strings.ToLower(s.Fmt)
 	if suffix == "" {
 		ext := path.Ext(s.Path)
-		if ext != "" { suffix = strings.TrimPrefix(ext, ".") } else { suffix = "mp3" }
+		if ext != "" {
+			suffix = strings.TrimPrefix(ext, ".")
+		} else {
+			suffix = "mp3"
+		}
 	}
 	return
 }
 
-func maxNum(a, b int) int { if a > b { return a }; return b }
-func isStarred(r *http.Request) bool { v := r.URL.Query().Get("starred"); return v == "true" || v == "1" }
-func primaryArtist(artist string) string { parts := splitArtists(artist); if len(parts) > 0 { return parts[0] }; return artist }
+func maxNum(a, b int) int {
+	if a > b {
+		return a
+	}
+	return b
+}
+func isStarred(r *http.Request) bool {
+	v := r.URL.Query().Get("starred")
+	return v == "true" || v == "1"
+}
+func primaryArtist(artist string) string {
+	parts := splitArtists(artist)
+	if len(parts) > 0 {
+		return parts[0]
+	}
+	return artist
+}
 
 func safeSongDate(year int) string {
-	if year <= 0 { return "1970" }
+	if year <= 0 {
+		return "1970"
+	}
 	return strconv.Itoa(year)
 }
 
 func safeAlbumDate(year int) string {
-	if year <= 0 { return "1970-01-01T00:00:00Z" }
+	if year <= 0 {
+		return "1970-01-01T00:00:00Z"
+	}
 	return fmt.Sprintf("%04d-01-01T00:00:00Z", year)
 }
 
@@ -367,17 +426,29 @@ func (h *Handler) getArtists(w http.ResponseWriter, r *http.Request, user string
 	starFilter := isStarred(r)
 	favArtists := h.getFavoriteArtists(user)
 
-	type artistAgg struct { name string; albumCount int; songCount int; size int64 }
+	type artistAgg struct {
+		name       string
+		albumCount int
+		songCount  int
+		size       int64
+	}
 	artistMap := map[string]*artistAgg{}
 	artistAlbums := map[string]map[string]bool{}
 
 	for _, s := range songs {
 		_, artist, _, _, _ := cleanSongMeta(s)
 		for _, name := range splitArtists(artist) {
-			if nameFilter != "" && !strings.Contains(strings.ToLower(name), nameFilter) { continue }
+			if nameFilter != "" && !strings.Contains(strings.ToLower(name), nameFilter) {
+				continue
+			}
 			id := genID(name)
-			if starFilter && !favArtists[id] { continue }
-			if _, ok := artistMap[name]; !ok { artistMap[name] = &artistAgg{name: name}; artistAlbums[name] = map[string]bool{} }
+			if starFilter && !favArtists[id] {
+				continue
+			}
+			if _, ok := artistMap[name]; !ok {
+				artistMap[name] = &artistAgg{name: name}
+				artistAlbums[name] = map[string]bool{}
+			}
 			artistMap[name].songCount++
 			artistMap[name].size += s.FileSize
 			album, _, _, _, _ := cleanSongMeta(s)
@@ -391,7 +462,9 @@ func (h *Handler) getArtists(w http.ResponseWriter, r *http.Request, user string
 		id := genID(name)
 		isFav := favArtists[id]
 		var starredAt any = "1970-01-01T00:00:00Z"
-		if isFav { starredAt = nowStr }
+		if isFav {
+			starredAt = nowStr
+		}
 
 		out = append(out, map[string]any{
 			"playCount": 0, "playDate": "1970-01-01T00:00:00Z", "rating": 0, "starred": isFav, "starredAt": starredAt,
@@ -412,7 +485,7 @@ func (h *Handler) getArtists(w http.ResponseWriter, r *http.Request, user string
 func (h *Handler) getArtistDetail(w http.ResponseWriter, r *http.Request, id, user string) {
 	defer func() { recover() }()
 	searchID := strings.TrimPrefix(id, "ar-")
-	
+
 	songs := h.visibleSongs(user)
 	var artistName string
 	albumSet := map[string]bool{}
@@ -431,12 +504,16 @@ func (h *Handler) getArtistDetail(w http.ResponseWriter, r *http.Request, id, us
 			}
 		}
 	}
-	if artistName == "" { artistName = "未知歌手" }
+	if artistName == "" {
+		artistName = "未知歌手"
+	}
 
 	favArtists := h.getFavoriteArtists(user)
 	isFav := favArtists[searchID]
 	var starredAt any = "1970-01-01T00:00:00Z"
-	if isFav { starredAt = time.Now().Format(time.RFC3339) }
+	if isFav {
+		starredAt = time.Now().Format(time.RFC3339)
+	}
 
 	json.NewEncoder(w).Encode(map[string]any{
 		"playCount": 0, "playDate": "1970-01-01T00:00:00Z", "rating": 0, "starred": isFav, "starredAt": starredAt,
@@ -457,8 +534,15 @@ func (h *Handler) getAlbums(w http.ResponseWriter, r *http.Request, user string)
 	favAlbums := h.getFavoriteAlbums(user)
 
 	type albumAgg struct {
-		name string; artist string; count int; dur int; size int64
-		minYear int; maxYear int; coverPath string; paths string
+		name      string
+		artist    string
+		count     int
+		dur       int
+		size      int64
+		minYear   int
+		maxYear   int
+		coverPath string
+		paths     string
 	}
 	albumMap := map[string]*albumAgg{}
 
@@ -466,21 +550,38 @@ func (h *Handler) getAlbums(w http.ResponseWriter, r *http.Request, user string)
 		album, artist, _, _, _ := cleanSongMeta(s)
 		if artistIDFilter != "" {
 			matched := false
-			for _, n := range splitArtists(artist) { if genID(n) == artistIDFilter { matched = true; break } }
-			if !matched { continue }
+			for _, n := range splitArtists(artist) {
+				if genID(n) == artistIDFilter {
+					matched = true
+					break
+				}
+			}
+			if !matched {
+				continue
+			}
 		}
-		if nameFilter != "" && !strings.Contains(strings.ToLower(album), nameFilter) { continue }
+		if nameFilter != "" && !strings.Contains(strings.ToLower(album), nameFilter) {
+			continue
+		}
 		k := album + "|" + artist
 		id := genID(k)
-		if starFilter && !favAlbums[id] { continue }
-		if _, ok := albumMap[k]; !ok { albumMap[k] = &albumAgg{name: album, artist: artist, minYear: 9999, coverPath: s.CoverPath, paths: s.Path} }
+		if starFilter && !favAlbums[id] {
+			continue
+		}
+		if _, ok := albumMap[k]; !ok {
+			albumMap[k] = &albumAgg{name: album, artist: artist, minYear: 9999, coverPath: s.CoverPath, paths: s.Path}
+		}
 		agg := albumMap[k]
 		agg.count++
 		agg.dur += s.Dur
 		agg.size += s.FileSize
 		if s.Year > 0 {
-			if s.Year < agg.minYear { agg.minYear = s.Year }
-			if s.Year > agg.maxYear { agg.maxYear = s.Year }
+			if s.Year < agg.minYear {
+				agg.minYear = s.Year
+			}
+			if s.Year > agg.maxYear {
+				agg.maxYear = s.Year
+			}
 		}
 	}
 
@@ -490,21 +591,25 @@ func (h *Handler) getAlbums(w http.ResponseWriter, r *http.Request, user string)
 		id := genID(agg.name + "|" + agg.artist)
 		arID := genID(primaryArtist(agg.artist))
 		minYear := agg.minYear
-		if minYear == 9999 { minYear = 0 }
+		if minYear == 9999 {
+			minYear = 0
+		}
 		isFav := favAlbums[id]
 		var starredAt any = "1970-01-01T00:00:00Z"
-		if isFav { starredAt = nowStr }
+		if isFav {
+			starredAt = nowStr
+		}
 
 		out = append(out, map[string]any{
 			"id": id, "name": agg.name, "embedArtPath": agg.coverPath, "coverArt": id,
 			"artistId": arID, "artist": agg.artist, "albumArtistId": arID, "albumArtist": agg.artist,
 			"allArtistIds": arID, "maxYear": agg.maxYear, "minYear": minYear, "date": safeAlbumDate(minYear),
-			"maxOriginalYear": 0, "minOriginalYear": 0, 
-			"releases": 1, 
+			"maxOriginalYear": 0, "minOriginalYear": 0,
+			"releases":    1,
 			"compilation": false,
-			"songCount": agg.count, 
-			"duration": float64(agg.dur) + 0.001, 
-			"size": agg.size, "genre": "", "genres": []string{},
+			"songCount":   agg.count,
+			"duration":    float64(agg.dur) + 0.001,
+			"size":        agg.size, "genre": "", "genres": []string{},
 			"fullText": " " + agg.name + " " + agg.artist, "orderAlbumName": agg.name,
 			"orderAlbumArtistName": agg.artist, "paths": agg.paths, "playCount": 0, "playDate": "1970-01-01T00:00:00Z",
 			"rating": 0, "starred": isFav, "starredAt": starredAt, "externalInfoUpdatedAt": "0001-01-01T00:00:00Z",
@@ -564,7 +669,9 @@ func (h *Handler) getAlbumDetail(w http.ResponseWriter, r *http.Request, id, use
 	favAlbums := h.getFavoriteAlbums(user)
 	isFav := favAlbums[searchID]
 	var starredAt any = "1970-01-01T00:00:00Z"
-	if isFav { starredAt = time.Now().Format(time.RFC3339) }
+	if isFav {
+		starredAt = time.Now().Format(time.RFC3339)
+	}
 	outAlbum["starred"] = isFav
 	outAlbum["starredAt"] = starredAt
 	outAlbum["songCount"] = songCount
@@ -586,15 +693,28 @@ func (h *Handler) getSongs(w http.ResponseWriter, r *http.Request, user string) 
 
 	filtered := make([]db.Song, 0)
 	for _, s := range songs {
-		if starFilter && !starredMap[s.ID] { continue }
+		if starFilter && !starredMap[s.ID] {
+			continue
+		}
 		album, artist, _, title, _ := cleanSongMeta(s)
-		if albumIDFilter != "" && genID(album+"|"+artist) != albumIDFilter { continue }
+		if albumIDFilter != "" && genID(album+"|"+artist) != albumIDFilter {
+			continue
+		}
 		if artistIDFilter != "" {
 			matched := false
-			for _, n := range splitArtists(artist) { if genID(n) == artistIDFilter { matched = true; break } }
-			if !matched { continue }
+			for _, n := range splitArtists(artist) {
+				if genID(n) == artistIDFilter {
+					matched = true
+					break
+				}
+			}
+			if !matched {
+				continue
+			}
 		}
-		if titleFilter != "" && !strings.Contains(strings.ToLower(title), titleFilter) { continue }
+		if titleFilter != "" && !strings.Contains(strings.ToLower(title), titleFilter) {
+			continue
+		}
 		filtered = append(filtered, s)
 	}
 
@@ -617,7 +737,12 @@ func (h *Handler) getSongDetail(w http.ResponseWriter, r *http.Request, id, user
 	searchID := strings.TrimPrefix(id, "mf-")
 	songs := h.visibleSongs(user)
 	var found *db.Song
-	for _, s := range songs { if s.ID == searchID { found = &s; break } }
+	for _, s := range songs {
+		if s.ID == searchID {
+			found = &s
+			break
+		}
+	}
 	if found == nil {
 		json.NewEncoder(w).Encode(h.songObj(db.Song{ID: id, Title: "未知歌曲"}, "", "", false, time.Now().Format(time.RFC3339)))
 		return
@@ -629,29 +754,61 @@ func (h *Handler) getSongDetail(w http.ResponseWriter, r *http.Request, id, user
 	json.NewEncoder(w).Encode(h.songObj(*found, aID, arID, starredMap[found.ID], time.Now().Format(time.RFC3339)))
 }
 
+// navidromeLyrics 把 LRC 文本转为 Navidrome 客户端（音流）识别的 lyrics JSON。
+func navidromeLyrics(lrc string) string {
+	placeholder := `[{"lang":"xxx","line":[{"start":0,"value":" "}],"synced":false}]`
+	if strings.TrimSpace(lrc) == "" {
+		return placeholder
+	}
+	lines := meta.ParseLRC(lrc)
+	out := make([]map[string]any, 0, len(lines))
+	synced := false
+	for _, ln := range lines {
+		if ln.Value == "" {
+			continue
+		}
+		if ln.Start >= 0 {
+			synced = true
+		}
+		out = append(out, map[string]any{"start": ln.Start, "value": ln.Value})
+	}
+	if len(out) == 0 {
+		return placeholder
+	}
+	b, err := json.Marshal([]map[string]any{{"lang": "xxx", "line": out, "synced": synced}})
+	if err != nil {
+		return placeholder
+	}
+	return string(b)
+}
+
 func (h *Handler) songObj(s db.Song, aID, arID string, isStarred bool, nowStr string) map[string]any {
 	album, artist, albumArtist, title, suffix := cleanSongMeta(s)
 	dur := s.Dur
-	if dur <= 0 { dur = 1 }
-	
+	if dur <= 0 {
+		dur = 1
+	}
+
 	var starredAt any = "1970-01-01T00:00:00Z"
-	if isStarred { starredAt = nowStr }
+	if isStarred {
+		starredAt = nowStr
+	}
 
 	return map[string]any{
 		"playCount": 0, "playDate": "1970-01-01T00:00:00Z", "rating": 0, "starred": isStarred, "starredAt": starredAt,
-		"bookmarkPosition": 0, "id": s.ID, "path": s.Path, "title": title, "album": album, 
+		"bookmarkPosition": 0, "id": s.ID, "path": s.Path, "title": title, "album": album,
 		"artistId": arID, "artist": artist, "albumArtistId": genID(primaryArtist(albumArtist)), "albumArtist": albumArtist, "albumId": aID,
-		"coverArt": aID, "hasCoverArt": true, 
-		"trackNumber": maxNum(1, s.TrackNumber), 
-		"discNumber": maxNum(1, s.DiscNumber),
-		"year": s.Year, 
-		"date": safeSongDate(s.Year), 
-		"originalYear": 0, "releaseYear": 0, "size": s.FileSize, "suffix": suffix, 
-		"duration": float64(dur) + 0.001, 
-		"bitRate": s.Bitrate, "channels": s.Channels, "genre": s.Genre, "genres": []string{},
-		"fullText": " " + title + " " + album + " " + artist, "orderTitle": title, "orderAlbumName": album, 
-		"orderArtistName": artist, "orderAlbumArtistName": albumArtist, "compilation": false, 
-		"lyrics": "[{\"lang\":\"xxx\",\"line\":[{\"start\":0,\"value\":\" \"}],\"synced\":false}]", 
+		"coverArt": aID, "hasCoverArt": true,
+		"trackNumber":  maxNum(1, s.TrackNumber),
+		"discNumber":   maxNum(1, s.DiscNumber),
+		"year":         s.Year,
+		"date":         safeSongDate(s.Year),
+		"originalYear": 0, "releaseYear": 0, "size": s.FileSize, "suffix": suffix,
+		"duration": float64(dur) + 0.001,
+		"bitRate":  s.Bitrate, "channels": s.Channels, "genre": s.Genre, "genres": []string{},
+		"fullText": " " + title + " " + album + " " + artist, "orderTitle": title, "orderAlbumName": album,
+		"orderArtistName": artist, "orderAlbumArtistName": albumArtist, "compilation": false,
+		"lyrics":      navidromeLyrics(s.Lyrics),
 		"rgAlbumGain": -6.4, "rgAlbumPeak": 0.810242, "rgTrackGain": -6.4, "rgTrackPeak": 0.810242,
 		"createdAt": nowStr, "updatedAt": nowStr,
 	}
@@ -662,57 +819,124 @@ func (h *Handler) songObj(s db.Song, aID, arID string, isStarred bool, nowStr st
 func (h *Handler) handlePlaylistRoot(w http.ResponseWriter, r *http.Request, user string) {
 	defer func() { recover() }()
 	switch r.Method {
-	case http.MethodGet: h.getPlaylists(w, r, user)
+	case http.MethodGet:
+		h.getPlaylists(w, r, user)
 	case http.MethodPost:
-		var req struct { Name, Comment string; Public bool }
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil { w.WriteHeader(http.StatusBadRequest); w.Write([]byte(`{"error":"bad request"}`)); return }
+		var req struct {
+			Name, Comment string
+			Public        bool
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			w.Write([]byte(`{"error":"bad request"}`))
+			return
+		}
 		id, err := h.DB.CreatePlaylist(req.Name, req.Comment, user, req.Public)
-		if err != nil { w.WriteHeader(http.StatusInternalServerError); w.Write([]byte(`{"error":"`+err.Error()+`"}`)); return }
+		if err != nil {
+			w.WriteHeader(http.StatusInternalServerError)
+			w.Write([]byte(`{"error":"` + err.Error() + `"}`))
+			return
+		}
 		json.NewEncoder(w).Encode(map[string]any{"id": id})
-	default: w.WriteHeader(http.StatusMethodNotAllowed)
+	default:
+		w.WriteHeader(http.StatusMethodNotAllowed)
 	}
 }
 
 func (h *Handler) handlePlaylistSub(w http.ResponseWriter, r *http.Request, p string, user string) {
 	defer func() { recover() }()
 	parts := strings.Split(p, "/")
-	if len(parts) < 2 { w.WriteHeader(http.StatusOK); w.Write([]byte("{}")); return }
+	if len(parts) < 2 {
+		w.WriteHeader(http.StatusOK)
+		w.Write([]byte("{}"))
+		return
+	}
 	id := parts[1]
-	
+
 	if len(parts) == 2 {
 		switch r.Method {
-		case http.MethodGet: h.getPlaylistDetail(w, r, id, user)
+		case http.MethodGet:
+			h.getPlaylistDetail(w, r, id, user)
 		case http.MethodDelete:
 			p, err := h.DB.GetPlaylist(id)
-			if err != nil { w.WriteHeader(http.StatusNotFound); w.Write([]byte(`{"error":"not found"}`)); return }
+			if err != nil {
+				w.WriteHeader(http.StatusNotFound)
+				w.Write([]byte(`{"error":"not found"}`))
+				return
+			}
 			role := h.DB.GetUserRole(user)
-			if role != "admin" && p.Owner != user { w.WriteHeader(http.StatusForbidden); w.Write([]byte(`{"error":"forbidden"}`)); return }
-			h.DB.DeletePlaylist(id); w.Write([]byte("{}"))
+			if role != "admin" && p.Owner != user {
+				w.WriteHeader(http.StatusForbidden)
+				w.Write([]byte(`{"error":"forbidden"}`))
+				return
+			}
+			h.DB.DeletePlaylist(id)
+			w.Write([]byte("{}"))
 		case http.MethodPut:
-			var req struct { Name, Comment string; Public bool }
-			if err := json.NewDecoder(r.Body).Decode(&req); err != nil { w.WriteHeader(http.StatusBadRequest); w.Write([]byte(`{"error":"bad request"}`)); return }
-			if req.Name != "" { h.DB.DB.Exec(`UPDATE playlists SET name=? WHERE id=?`, req.Name, id) }
+			var req struct {
+				Name, Comment string
+				Public        bool
+			}
+			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+				w.WriteHeader(http.StatusBadRequest)
+				w.Write([]byte(`{"error":"bad request"}`))
+				return
+			}
+			if req.Name != "" {
+				h.DB.DB.Exec(`UPDATE playlists SET name=? WHERE id=?`, req.Name, id)
+			}
 			h.DB.DB.Exec(`UPDATE playlists SET comment=? WHERE id=?`, req.Comment, id)
-			b := 0; if req.Public { b = 1 }
-			h.DB.DB.Exec(`UPDATE playlists SET public=? WHERE id=?`, b, id); w.Write([]byte("{}"))
+			b := 0
+			if req.Public {
+				b = 1
+			}
+			h.DB.DB.Exec(`UPDATE playlists SET public=? WHERE id=?`, b, id)
+			w.Write([]byte("{}"))
 		}
 	} else if len(parts) == 3 && parts[2] == "tracks" {
 		switch r.Method {
-		case http.MethodGet: h.getPlaylistTracks(w, r, id, user)
+		case http.MethodGet:
+			h.getPlaylistTracks(w, r, id, user)
 		case http.MethodPost:
 			var songIDs []string
-			var req struct { Ids interface{} `json:"ids"` }
-			if err := json.NewDecoder(r.Body).Decode(&req); err != nil { w.WriteHeader(http.StatusBadRequest); w.Write([]byte(`{"error":"bad request"}`)); return }
-			if req.Ids != nil {
-				if arr, ok := req.Ids.([]interface{}); ok { for _, item := range arr { if s, ok := item.(string); ok { songIDs = append(songIDs, s) } } } else if str, ok := req.Ids.(string); ok { songIDs = strings.Split(str, ",") }
+			var req struct {
+				Ids interface{} `json:"ids"`
 			}
-			if len(songIDs) > 0 { if err := h.DB.AddSongsToPlaylist(id, songIDs); err != nil { w.WriteHeader(http.StatusInternalServerError); w.Write([]byte(`{"error":"add failed"}`)); return } }
+			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+				w.WriteHeader(http.StatusBadRequest)
+				w.Write([]byte(`{"error":"bad request"}`))
+				return
+			}
+			if req.Ids != nil {
+				if arr, ok := req.Ids.([]interface{}); ok {
+					for _, item := range arr {
+						if s, ok := item.(string); ok {
+							songIDs = append(songIDs, s)
+						}
+					}
+				} else if str, ok := req.Ids.(string); ok {
+					songIDs = strings.Split(str, ",")
+				}
+			}
+			if len(songIDs) > 0 {
+				if err := h.DB.AddSongsToPlaylist(id, songIDs); err != nil {
+					w.WriteHeader(http.StatusInternalServerError)
+					w.Write([]byte(`{"error":"add failed"}`))
+					return
+				}
+			}
 			w.Write([]byte("{}"))
 		case http.MethodDelete:
 			songs, _ := h.DB.GetPlaylistSongs(id)
 			var toRemove []string
-			for _, rowStr := range r.URL.Query()["id"] { if idx, err := strconv.Atoi(rowStr); err == nil && idx > 0 && idx <= len(songs) { toRemove = append(toRemove, songs[idx-1].ID) } }
-			if len(toRemove) > 0 { h.DB.RemoveSongsFromPlaylist(id, toRemove) }
+			for _, rowStr := range r.URL.Query()["id"] {
+				if idx, err := strconv.Atoi(rowStr); err == nil && idx > 0 && idx <= len(songs) {
+					toRemove = append(toRemove, songs[idx-1].ID)
+				}
+			}
+			if len(toRemove) > 0 {
+				h.DB.RemoveSongsFromPlaylist(id, toRemove)
+			}
 			w.Write([]byte("{}"))
 		}
 	}
@@ -724,10 +948,16 @@ func (h *Handler) getPlaylists(w http.ResponseWriter, r *http.Request, user stri
 	nowStr := time.Now().Format(time.RFC3339)
 	out := make([]map[string]any, 0)
 	for _, p := range pls {
-		if role != "admin" && p.Owner != user && !p.Public { continue }
+		if role != "admin" && p.Owner != user && !p.Public {
+			continue
+		}
 		songs, _ := h.DB.GetPlaylistSongs(p.ID)
-		var size int64; var dur int
-		for _, s := range songs { size += s.FileSize; dur += s.Dur }
+		var size int64
+		var dur int
+		for _, s := range songs {
+			size += s.FileSize
+			dur += s.Dur
+		}
 		out = append(out, map[string]any{
 			"id": p.ID, "name": p.Name, "comment": "", "duration": float64(dur) + 0.001, "size": size, "songCount": len(songs),
 			"ownerName": p.Owner, "ownerId": genID(p.Owner), "public": p.Public, "path": "", "sync": false,
@@ -742,10 +972,18 @@ func (h *Handler) getPlaylists(w http.ResponseWriter, r *http.Request, user stri
 
 func (h *Handler) getPlaylistDetail(w http.ResponseWriter, r *http.Request, id, user string) {
 	p, err := h.DB.GetPlaylist(id)
-	if err != nil { w.WriteHeader(http.StatusOK); json.NewEncoder(w).Encode(map[string]any{}); return }
+	if err != nil {
+		w.WriteHeader(http.StatusOK)
+		json.NewEncoder(w).Encode(map[string]any{})
+		return
+	}
 	songs, _ := h.DB.GetPlaylistSongs(id)
-	var size int64; var dur int
-	for _, s := range songs { size += s.FileSize; dur += s.Dur }
+	var size int64
+	var dur int
+	for _, s := range songs {
+		size += s.FileSize
+		dur += s.Dur
+	}
 	nowStr := time.Now().Format(time.RFC3339)
 	json.NewEncoder(w).Encode(map[string]any{
 		"id": p.ID, "name": p.Name, "comment": "", "duration": float64(dur) + 0.001, "size": size, "songCount": len(songs),
@@ -762,7 +1000,10 @@ func (h *Handler) getPlaylistTracks(w http.ResponseWriter, r *http.Request, id, 
 	for idx, s := range songs {
 		album, artist, _, _, _ := cleanSongMeta(s)
 		sObj := h.songObj(s, genID(album+"|"+artist), genID(primaryArtist(artist)), starredMap[s.ID], nowStr)
-		sObj["id"] = s.ID; sObj["mediaFileId"] = s.ID; sObj["playlistEntryId"] = strconv.Itoa(idx + 1); sObj["playlistId"] = id
+		sObj["id"] = s.ID
+		sObj["mediaFileId"] = s.ID
+		sObj["playlistEntryId"] = strconv.Itoa(idx + 1)
+		sObj["playlistId"] = id
 		out = append(out, sObj)
 	}
 	total := len(out)
@@ -776,25 +1017,45 @@ func (h *Handler) getPlaylistTracks(w http.ResponseWriter, r *http.Request, id, 
 func (h *Handler) visibleSongs(username string) []db.Song {
 	songs, _ := h.DB.ListSongs()
 	role := h.DB.GetUserRole(username)
-	if role == "admin" { return songs }
+	if role == "admin" {
+		return songs
+	}
 	allowed := h.DB.GetUserSources(username)
 	set := map[string]bool{}
-	for _, id := range allowed { set[id] = true }
+	for _, id := range allowed {
+		set[id] = true
+	}
 	out := make([]db.Song, 0, len(songs))
-	for _, s := range songs { if s.SourceID == "" || set[s.SourceID] { out = append(out, s) } }
+	for _, s := range songs {
+		if s.SourceID == "" || set[s.SourceID] {
+			out = append(out, s)
+		}
+	}
 	return out
 }
 
 func paginate(data []map[string]any, r *http.Request) []map[string]any {
-	if data == nil { return []map[string]any{} }
+	if data == nil {
+		return []map[string]any{}
+	}
 	start, err1 := strconv.Atoi(r.URL.Query().Get("_start"))
 	end, err2 := strconv.Atoi(r.URL.Query().Get("_end"))
-	if err1 != nil || start < 0 { start = 0 }
-	if err2 != nil || end <= 0 || end > len(data) { end = len(data) }
-	if start > end { start = end }
-	if start >= len(data) { return []map[string]any{} }
+	if err1 != nil || start < 0 {
+		start = 0
+	}
+	if err2 != nil || end <= 0 || end > len(data) {
+		end = len(data)
+	}
+	if start > end {
+		start = end
+	}
+	if start >= len(data) {
+		return []map[string]any{}
+	}
 	res := data[start:end]
-	if res == nil { return []map[string]any{} }
+	if res == nil {
+		return []map[string]any{}
+	}
 	return res
 }
 
@@ -803,15 +1064,22 @@ func genID(name string) string { h := md5.Sum([]byte(name)); return hex.EncodeTo
 var splitArtistRe = regexp.MustCompile(`[、,，&＆;；]|\s+feat\.?\s+|\s+ft\.?\s+|\s+vs\.?\s+|\s*/\s*`)
 
 func splitArtists(s string) []string {
-	if s == "" { return nil }
+	if s == "" {
+		return nil
+	}
 	parts := splitArtistRe.Split(s, -1)
 	var out []string
 	seen := map[string]bool{}
 	for _, p := range parts {
 		p = strings.TrimSpace(p)
-		if p == "" || seen[p] { continue }
-		seen[p] = true; out = append(out, p)
+		if p == "" || seen[p] {
+			continue
+		}
+		seen[p] = true
+		out = append(out, p)
 	}
-	if len(out) == 0 { return []string{s} }
+	if len(out) == 0 {
+		return []string{s}
+	}
 	return out
 }
