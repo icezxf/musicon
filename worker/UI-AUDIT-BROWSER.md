@@ -30,3 +30,24 @@
 
 - smoke 22/22 · JS 语法 OK · CSS 括号平衡 · 无横向滚动
 - 截图存于 /tmp/visual-audit/{mobile,tablet,desktop}.png（当前会话环境）
+
+## 第二轮：全端自适应修复（六档真实视口实测）
+
+| 视口 | 行高 | 顶栏 | 工具栏 | 横向溢出 |
+|---|---|---|---|---|
+| 390×844 竖 | 51px | 80 | 58 | 无 |
+| 844×390 横 | 45px | 40 | 36 | 无 |
+| 768×1024 竖 | 54px | 80 | 50 | 无 |
+| 1024×768 横 | 60px | 73 | 59 | 无 |
+| 1366×768 笔记本 | 60px | 73 | 59 | 无 |
+| 1920×1080 桌面 | 60px | 73 | 59 | 无 |
+
+### 修复的问题（全部来自浏览器实测）
+1. **横屏错位**：844px 落在 900 断点（4 列）但 `.col-play` 的 `grid-area:play` 不在 areas 里 → 自动落隐式行，行高被撑到 104px、play 占错列
+   → 全部断点统一 `grid-template-areas`（9 列基础 / 5 列 900 / 5 列 768），行列一一对应
+2. **横屏行高异常**：`.artist-link` 的 44px 触控最小高只在 768 断点重置，900 断点没重置 → 歌手行 44px 撑高整行
+   → 900 断点补 `.artist-link,.album-link{min-height:0}`
+3. **桌面被套成手机布局**：基础行是 9 列（chk/num/cover/play/title/artist/album/dur/prov），列宽全部 `clamp()/minmax()/fr` 弹性；900 断点 5 列；768 断点 5 列紧凑两行（chk cover title+artist dur play）
+4. **矮屏横屏压缩**：`@media (max-height:520px) and (orientation:landscape)` 顶栏 40px、工具栏 36px、行高 45px，把高度留给内容
+5. **手机封面回归**：900 断点隐藏 `.col-cover`，768 断点补回 `display:flex`（手机行显示封面）
+6. **桌面音源列收窄**：`minmax(0,0.45fr)`，1920 下 164px（原 241px）

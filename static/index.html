@@ -158,16 +158,25 @@ input,select{font:inherit;color:inherit;background:none;border:0;outline:none}
 .play-btn.playing .icon-play{display:none}
 .play-btn.playing .icon-pause{display:block}
 .row.playing .col-title-text{color:var(--accent-h)}
+/* 行布局：grid-areas 保证任意断点下 DOM 列都能精确归位，不靠 DOM 顺序猜列。
+   列宽用 fr/minmax/clamp 弹性，不写死像素；基础=移动紧凑两行，宽屏逐步展开。 */
 .list-header{display:grid;
-  grid-template-columns:36px 40px 56px 44px 1fr 200px 200px 70px 100px;
-  gap:14px;padding:10px 12px;position:sticky;top:0;z-index:5;
+  grid-template-columns:clamp(18px,4vw,36px) clamp(26px,6vw,44px) clamp(26px,7vw,56px)
+    clamp(24px,5vw,44px) minmax(0,1.6fr) minmax(0,1fr) minmax(0,1fr) clamp(44px,8vw,70px) minmax(0,0.45fr);
+  grid-template-areas:"chk num cover play title artist album dur prov";
+  gap:clamp(4px,1.2vw,14px);padding:10px 12px;position:sticky;top:0;z-index:5;
   background:linear-gradient(to bottom,var(--bg) 70%,transparent);
   color:var(--text-3);font-size:11px;font-weight:600;letter-spacing:.6px;
   text-transform:uppercase;border-bottom:1px solid var(--border)}
 .row{display:grid;
-  grid-template-columns:36px 40px 56px 44px 1fr 200px 200px 70px 100px;
-  gap:14px;padding:8px 12px;border-radius:var(--r-sm);
+  grid-template-columns:clamp(18px,4vw,36px) clamp(26px,6vw,44px) clamp(26px,7vw,56px)
+    clamp(24px,5vw,44px) minmax(0,1.6fr) minmax(0,1fr) minmax(0,1fr) clamp(44px,8vw,70px) minmax(0,0.45fr);
+  grid-template-areas:"chk num cover play title artist album dur prov";
+  gap:clamp(4px,1.2vw,14px);padding:8px 12px;border-radius:var(--r-sm);
   align-items:center;cursor:pointer;user-select:none;transition:background .1s}
+.col-chk{grid-area:chk}.col-num{grid-area:num}.col-cover{grid-area:cover}
+.col-play{grid-area:play}.col-title{grid-area:title}.col-artist{grid-area:artist}
+.col-album{grid-area:album}.col-dur{grid-area:dur}.col-prov{grid-area:prov}
 .row:hover{background:var(--bg-1)}
 .row.selected{background:var(--accent-soft)}
 .row.selected:hover{background:rgba(99,102,241,0.2)}
@@ -322,8 +331,16 @@ input,select{font:inherit;color:inherit;background:none;border:0;outline:none}
   .sidebar{position:fixed;left:0;top:0;bottom:0;z-index:50;
     transform:translateX(-100%);transition:transform .24s;width:260px}
   .sidebar.open{transform:translateX(0)}
-  .list-header,.row{grid-template-columns:36px 44px 1fr 70px}
-  .col-cover,.col-artist,.col-album,.col-prov{display:none}
+  .list-header,.row{
+    grid-template-columns:clamp(18px,4vw,32px) clamp(24px,6vw,44px) minmax(0,1fr) clamp(44px,9vw,70px) clamp(28px,6vw,36px);
+    grid-template-areas:"chk num title dur play" "chk num artist dur play";
+    row-gap:1px}
+  .list-header .col-cover,.list-header .col-album,.list-header .col-prov,
+  .row .col-cover,.row .col-album,.row .col-prov{display:none}
+  .row .col-title,.row .col-artist{line-height:1.25}
+  .row .col-artist{color:var(--text-2);font-size:12px}
+  .artist-link,.album-link{min-height:0}  /* 行内歌手/专辑链接别用 44px 触控最小高，会撑高行 */
+  .row .col-title{display:flex;align-items:center}
   .topbar{padding:14px 16px 10px}
   .toolbar{padding:10px 16px}
   .list-wrap{padding:0 16px 100px}
@@ -360,25 +377,23 @@ input,select{font:inherit;color:inherit;background:none;border:0;outline:none}
      封面+标题+歌手+时长+播放压在一行 ≈48px；album/序号/音源让位隐藏。 */
   .list-header{display:none}
   .list-wrap{padding:0 8px 130px}
-  .row{display:grid;grid-template-columns:18px 36px minmax(0,1fr) 42px 34px;
-    grid-template-areas:"chk cover title dur play" "chk cover artist dur play";
-    align-items:center;column-gap:8px;row-gap:1px;padding:5px 6px;margin:0;
-    border-radius:var(--r-sm);border-bottom:1px solid var(--border);background:none;min-height:48px}
+  /* 手机：紧凑信息行——封面+标题/歌手+时长+播放，min-height 用 clamp 随屏高自适应 */
+  .list-header{display:none}
+  .row,.list-header{
+    grid-template-columns:clamp(16px,4.5vw,20px) clamp(28px,9vw,38px) minmax(0,1fr)
+      clamp(38px,10vw,48px) clamp(28px,8vw,36px);
+    grid-template-areas:"chk cover title dur play" "chk cover artist dur play"}
+  .row{column-gap:clamp(4px,1.5vw,8px);row-gap:1px;padding:clamp(4px,1.2vw,7px) 6px;
+    border-bottom:1px solid var(--border);min-height:clamp(44px,6vh,54px)}
   .row:hover,.row.selected{background:var(--bg-1)}
   .row.selected{box-shadow:inset 3px 0 0 var(--accent)}
-  .row .col-chk{grid-area:chk;display:flex}
-  .row .col-cover{grid-area:cover;display:flex}
-  .row .col-cover .cover{width:34px;height:34px;border-radius:6px}
-  .row .col-play{grid-area:play;display:flex}
-  .row .col-title{grid-area:title;min-width:0}
-  .row .col-title-text{font-size:13.5px;font-weight:500;line-height:1.2;
-    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .row .col-artist{grid-area:artist;display:block;font-size:11.5px;color:var(--text-2);line-height:1.2;
-    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .row .col-num,.row .col-album,.row .col-prov{display:none}
-  .row .col-dur{grid-area:dur;display:block;text-align:right;font-size:11.5px;color:var(--text-3)}
+  .row .col-cover{display:flex}  /* 900 断点隐藏了，手机行要用封面，恢复 */
+  .row .col-cover .cover{width:clamp(30px,9vw,38px);height:clamp(30px,9vw,38px)}
+  .row .col-title-text{font-size:13.5px;font-weight:500;line-height:1.2}
+  .row .col-artist{font-size:11.5px;color:var(--text-2);line-height:1.2}
+  .row .col-dur{text-align:right;font-size:11.5px}
   .row .play-btn{width:32px;height:32px}
-  .row .play-btn svg{width:14px;height:14px}
   .artist-link,.album-link{min-height:0}
   .sidebar.open::after{content:"";position:fixed;left:280px;top:0;right:0;bottom:0;background:rgba(0,0,0,.5);z-index:-1}
   .actionbar{bottom:calc(78px + env(safe-area-inset-bottom,0px));left:12px;right:12px;transform:none;padding:10px 12px;gap:10px;max-width:none}
@@ -655,6 +670,18 @@ body:not(.np-open) .list-wrap{padding-bottom:160px}
 .seg-btn{padding:6px 12px;border-radius:var(--r-sm);background:transparent;border:1px solid var(--border);
   color:var(--text-2);font-size:13px;cursor:pointer;min-height:36px}
 .seg-btn.active{background:var(--accent-soft);border-color:var(--accent-line);color:var(--accent-h)}
+
+/* 横屏矮屏：顶栏/工具栏各压到一行，给内容让高度（按高度而非宽度触发，覆盖横竖屏） */
+@media (max-height:520px) and (orientation:landscape){
+  .topbar{flex-wrap:nowrap !important;padding:4px 8px !important;gap:4px !important;height:40px}
+  .search-box{flex:1 1 auto !important;order:0;height:30px}
+  .topbar-actions{flex:0 0 auto !important;display:flex !important;order:1;gap:3px}
+  .topbar-actions .select{width:auto;min-width:52px;max-width:88px;height:28px;font-size:10.5px;padding:0 4px}
+  .toolbar{padding:3px 8px;height:36px;gap:5px;flex-wrap:nowrap}
+  .sel-info{display:none}
+  .row{min-height:40px;padding-top:3px;padding-bottom:3px}
+  .player{padding-top:3px;padding-bottom:3px}
+}
 </style>
 </head>
 <body>
