@@ -46,7 +46,7 @@ input,select{font:inherit;color:inherit;background:none;border:0;outline:none}
 ::-webkit-scrollbar{width:10px;height:10px}
 ::-webkit-scrollbar-thumb{background:rgba(255,255,255,0.06);border-radius:5px;border:2px solid transparent;background-clip:padding-box}
 ::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,0.12);background-clip:padding-box}
-.app{display:block;height:100dvh;overflow:hidden}
+.app{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
 .sidebar{display:none}
 .brand{display:flex;align-items:center;gap:10px;padding:20px 18px 16px;border-bottom:1px solid var(--border)}
 .brand-logo{width:32px;height:32px;border-radius:8px;background:linear-gradient(135deg,var(--accent),#0ea5e9);
@@ -85,13 +85,13 @@ input,select{font:inherit;color:inherit;background:none;border:0;outline:none}
 .nav-user-name{font-size:13px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .nav-user-role{font-size:10px;color:var(--text-3);text-transform:uppercase;letter-spacing:.4px}
 .nav-user-role.admin{color:var(--accent-h)}
-.main{display:flex;flex-direction:column;min-width:0;background:var(--bg);position:relative;height:100dvh;overflow:hidden}
+.main{display:flex;flex-direction:column;min-width:0;flex:1 1 auto;min-height:0;background:var(--bg);position:relative;overflow:hidden}
 .topbar{padding:20px 28px 14px;display:flex;align-items:center;gap:16px;
   border-bottom:1px solid var(--border);flex-shrink:0;
   transition:padding-right .24s cubic-bezier(.4,0,.2,1)}
-.topbar-title{font-size:20px;font-weight:600;letter-spacing:-.2px;flex-shrink:0;max-width:280px;
+.topbar-title{font-size:20px;font-weight:600;letter-spacing:-.2px;flex-shrink:0;max-width:clamp(120px,28vw,320px);
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.search-box{flex:1;max-width:420px;display:flex;align-items:center;gap:8px;
+.search-box{flex:1;max-width:clamp(240px,42vw,560px);display:flex;align-items:center;gap:8px;
   background:var(--bg-2);border:1px solid var(--border);border-radius:var(--r);
   padding:0 12px;height:38px;transition:border-color .15s}
 .search-box:focus-within{border-color:var(--accent);background:var(--bg-1)}
@@ -419,7 +419,6 @@ input,select{font:inherit;color:inherit;background:none;border:0;outline:none}
   .gcard-name{font-size:12.5px}
   .gcard-sub{font-size:10.5px}
   .card{padding:12px 14px}
-  [data-section] .grid,[style*="grid-template-columns:1fr 1fr"]{grid-template-columns:1fr !important}
   .lbl{font-size:11px}
   .modal{padding:20px;width:calc(100vw - 32px);max-width:400px}
   .modal-title{font-size:15px;margin-bottom:14px}
@@ -629,7 +628,6 @@ body.queue-open .np-bottom{padding-right:calc(60px + var(--queue-w))}
   .btn-primary,.btn-ghost,.icon-btn{min-height:44px}
   .np-body{padding:12px}
   .modal{padding:16px;width:94vw}
-  [data-section] .grid,[style*="grid-template-columns:1fr 1fr"]{grid-template-columns:1fr !important}
 }
 @media (max-width:420px){
   .brand-name,.nav-user-name{font-size:var(--fs-3)}
@@ -644,7 +642,7 @@ body.queue-open .np-bottom{padding-right:calc(60px + var(--queue-w))}
 
 /* ===== 底部导航（小屏）与歌单网格 ===== */
 /* 底部导航：所有屏幕都显示（主导航统一在底部） */
-.bottom-nav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));position:absolute;bottom:0;left:0;right:0;
+.bottom-nav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));flex:0 0 auto;position:relative;
   z-index:var(--z-nav);background:var(--bg-1);border-top:1px solid var(--border);
   padding:5px 2px calc(5px + env(safe-area-inset-bottom,0px));
   min-height:calc(56px + env(safe-area-inset-bottom,0px));
@@ -657,8 +655,8 @@ body.queue-open .np-bottom{padding-right:calc(60px + var(--queue-w))}
 .bn-item.active{color:var(--accent)}
 .bn-item:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;border-radius:var(--r-sm)}
 /* 播放器给底部导航让位 */
-.player{bottom:calc(56px + env(safe-area-inset-bottom,0px))}
-body:not(.np-open) .list-wrap{padding-bottom:160px}
+.player{bottom:0}
+body:not(.np-open) .list-wrap{padding-bottom:100px}
 /* 侧边栏只留歌单：隐藏「库」「管理」两组主导航 */
 .sidebar > .nav-section:not(.nav-playlists){display:none}
 .pl-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
@@ -685,8 +683,20 @@ body:not(.np-open) .list-wrap{padding-bottom:160px}
 
 .admin-tabs{display:none;gap:4px;align-items:center;padding:4px clamp(8px,1.5vw,16px);
   border-bottom:1px solid var(--border);background:var(--bg);flex:0 0 auto;overflow-x:auto}
-.settings-page{padding:12px 0 16px;max-width:960px;margin:0 auto;width:100%}
-@media (max-width:768px){.settings-page{max-width:none;margin:0}}
+.settings-page{padding:12px 0 16px;width:100%;max-width:none;margin:0}
+
+/* 宽屏与横屏：主导航变左侧竖栏，main 占右侧；不写死像素宽，用 clamp 自适应 */
+@media (min-width: 900px), (orientation: landscape) and (min-width: 640px){
+  .app{display:grid;grid-template-columns:clamp(64px,5.5vw,88px) minmax(0,1fr);height:100dvh;overflow:hidden}
+  .main{grid-column:2;grid-row:1;height:100dvh}
+  .bottom-nav{grid-column:1;grid-row:1;display:flex;flex-direction:column;align-items:stretch;
+    justify-content:flex-start;gap:2px;height:100dvh;min-height:0;border-top:0;
+    border-right:1px solid var(--border);padding:8px 4px calc(8px + env(safe-area-inset-bottom,0px));
+    overflow-y:auto;overflow-x:hidden}
+  .bn-item{min-height:56px;padding:4px 2px;font-size:10.5px}
+  .bn-item svg{width:22px;height:22px}
+  .player{bottom:0}
+}
 </style>
 </head>
 <body>
@@ -843,7 +853,7 @@ body:not(.np-open) .list-wrap{padding-bottom:160px}
     </div>
 
     <div class="list-wrap" id="view-users" style="display:none">
-      <div style="padding:12px 0 16px;max-width:900px">
+      <div class="settings-page">
         <div style="display:flex;align-items:center;gap:12px;margin-bottom:16px">
           <button class="btn-primary" id="btn-new-user">+ 新增用户</button>
           <button class="btn-ghost" id="btn-refresh-users">刷新</button>
@@ -910,7 +920,9 @@ body:not(.np-open) .list-wrap{padding-bottom:160px}
         </button>
       </div>
     </div>
-    <nav class="bottom-nav" id="bottom-nav" aria-label="主导航">
+  </main>
+
+  <nav class="bottom-nav" id="bottom-nav" aria-label="主导航">
       <button type="button" class="bn-item active" data-view="songs">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
         <span>歌曲</span></button>
@@ -927,7 +939,6 @@ body:not(.np-open) .list-wrap{padding-bottom:160px}
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
         <span>设置</span></button>
     </nav>
-  </main>
 </div>
 
 <div class="modal-bg" id="pl-modal">
@@ -1965,7 +1976,7 @@ function renderStorageForm(st){
       +   '<button class="btn-ghost btn-test" data-idx="' + idx + '">测试连接</button>'
       +   '<button class="btn-ghost btn-del" data-idx="' + idx + '">删除</button>'
       + '</div>'
-      + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">'
+      + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:12px">'
       +   '<label><div class="lbl">ID</div><input class="input" data-field="id" value="' + esc(p.id || '') + '"></label>'
       +   '<label><div class="lbl">类型</div><select class="select" data-field="type">'
       +     typeOpts.map(function(t){ return '<option value="' + t + '"' + (t === p.type ? ' selected' : '') + '>' + esc(typeLabels[t] || t) + '</option>'; }).join('')

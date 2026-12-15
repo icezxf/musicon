@@ -63,3 +63,15 @@
   与 Worker 不读的「缓存与其他」配置区
 - provider 名称重复（"移动云盘 移动云盘 1616"）修复，qrPoll 也会去掉重复前缀
 - 实测：320/360/390/768/844x390/1024/1440 均无横向溢出；smoke 22/22
+
+## 第四轮：宽屏/横屏导航变左栏 + 设置页全宽自适应
+
+- 导航 DOM 从 main 移出为 .app 子元素：
+  - 竖屏：main 在上、导航在下（flex column）
+  - 宽屏 ≥900px 或横屏 ≥640px：导航变左侧竖栏（clamp(64px,5.5vw,88px)），main 占右侧 grid
+  - 实测：844x390 导航 64x390 竖排、1440 时 79x900、1920 时 88x1080，无横向溢出
+- 设置页去掉写死的 max-width:960，宽度跟随主区（1440 下 1305px、1920 下 1776px）
+- 用户管理页去掉 max-width:900，复用 settings-page 全宽
+- 存储源字段网格 1fr 1fr → auto-fit minmax(min(240px,100%),1fr) 自适应
+- search-box/topbar-title 的固定 max-width 改 clamp 自适应
+- 六档视口复测零溢出，smoke 22/22
