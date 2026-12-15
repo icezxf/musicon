@@ -87,3 +87,11 @@
 - 前端 innerHTML XSS 抽查：toast/卡片/任务均 esc；QR svg 来自库生成，无注入
 - 修复：扫描 path/source/source_id 作为 Actions inputs 前校验长度与换行/控制字符
 - 修复：移除 bootstrap 的 admin/admin 默认密码（仅库空且无 WEB_PASS 时明确报错）
+
+## 第六轮：移动端各视图顶部区域
+
+浏览器逐视图量（390x844）：非歌曲视图（艺术家/专辑/歌单/设置）顶栏原本留着无用的
+音源/格式/分页筛选（挤在左侧 240px、右边空白），标题反而 display:none —— 空占一行。
+- setViewTitle 现在给非歌曲视图加 body.simple-top、隐藏 topbar-actions 和搜索框、显示标题
+- 顶栏 43px→40px，内容区从 86px 开始（标题 + 各视图自带搜索计数条），不再重叠/空白
+- 修 CSS !important 冲突：.topbar-actions 的 display:grid !important 会覆盖 inline style=none
