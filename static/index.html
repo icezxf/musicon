@@ -381,18 +381,6 @@ input,select{font:inherit;color:inherit;background:none;border:0;outline:none}
   .actionbar-info{font-size:12.5px;flex:1}
   .actionbar-btns{gap:6px}
   .btn-primary,.btn-danger{padding:8px 12px;font-size:12.5px}
-  /* 底部导航：5 个 tab，固定在播放器上方 */
-  .bottom-nav{display:grid;grid-template-columns:repeat(5,1fr);position:absolute;bottom:0;left:0;right:0;
-    z-index:var(--z-nav);background:var(--bg);border-top:1px solid var(--border);
-    padding:4px 2px calc(4px + env(safe-area-inset-bottom,0px))}
-  .bn-item{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
-    min-height:48px;padding:2px;background:none;border:0;color:var(--text-3);font-size:10.5px;cursor:pointer}
-  .bn-item svg{width:20px;height:20px}
-  .bn-item.active{color:var(--accent)}
-  .bn-item:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;border-radius:var(--r-sm)}
-  /* 有底部导航时，播放器上移一个 nav 高度 */
-  .player{bottom:56px}
-  body:not(.np-open) .list-wrap,body:not(.np-open) .view-settings{padding-bottom:150px}
   .player{padding:5px 8px;gap:6px;flex-wrap:nowrap}
   .player-info{flex:0 1 auto;min-width:0;gap:6px}
   .player-cover{width:30px;height:30px;border-radius:5px}
@@ -636,7 +624,20 @@ body.queue-open .np-bottom{padding-right:calc(60px + var(--queue-w))}
 }
 
 /* ===== 底部导航（小屏）与歌单网格 ===== */
-.bottom-nav{display:none}
+/* 底部导航：所有屏幕都显示（主导航统一在底部） */
+.bottom-nav{display:grid;grid-template-columns:repeat(5,1fr);position:absolute;bottom:0;left:0;right:0;
+  z-index:var(--z-nav);background:var(--bg);border-top:1px solid var(--border);
+  padding:4px 2px calc(4px + env(safe-area-inset-bottom,0px))}
+.bn-item{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+  min-height:48px;padding:2px;background:none;border:0;color:var(--text-3);font-size:10.5px;cursor:pointer}
+.bn-item svg{width:20px;height:20px}
+.bn-item.active{color:var(--accent)}
+.bn-item:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;border-radius:var(--r-sm)}
+/* 播放器给底部导航让位 */
+.player{bottom:56px}
+body:not(.np-open) .list-wrap{padding-bottom:160px}
+/* 侧边栏只留歌单：隐藏「库」「管理」两组主导航 */
+.sidebar > .nav-section:not(.nav-playlists){display:none}
 .pl-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
 .pl-card{display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:var(--r);
   background:var(--bg-2);border:1px solid var(--border);cursor:pointer;transition:border-color var(--dur-1) var(--ease-out)}
