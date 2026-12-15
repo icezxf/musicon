@@ -19,7 +19,11 @@ function splitStatements(sql: string): string[] {
 }
 
 // 只在老库上需要（新库 schema.ts 里已经建好）
-const ALTERS = ["ALTER TABLE songs ADD COLUMN starred INTEGER NOT NULL DEFAULT 0"];
+const ALTERS = [
+  "ALTER TABLE songs ADD COLUMN starred INTEGER NOT NULL DEFAULT 0",
+  "ALTER TABLE songs ADD COLUMN company TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE songs ADD COLUMN album_description TEXT NOT NULL DEFAULT ''",
+];
 
 const COVER_KEY_RE = /^(\d{1,4}\/)?[A-Za-z0-9._-]+\.(jpg|jpeg|png|gif|webp)$/;
 

@@ -181,6 +181,8 @@ type song struct {
 	BPM         int    `json:"bpm"`
 	SourceID    string `json:"source_id"`
 	Mtime       string `json:"mtime"`
+	Company     string `json:"company,omitempty"`
+	AlbumDesc   string `json:"album_description,omitempty"`
 }
 
 type indexRow struct {
@@ -1146,13 +1148,15 @@ type ncmCandidate struct {
 }
 
 type ncmInfo struct {
-	Artist string
-	Album  string
-	Cover  string
-	Year   int
-	Track  int
-	Disc   int
-	Lyrics string
+	Artist    string
+	Album     string
+	Cover     string
+	Year      int
+	Track     int
+	Disc      int
+	Lyrics    string
+	Company   string
+	AlbumDesc string
 }
 
 func ncmGet(p string, params url.Values) (map[string]any, error) {
@@ -1321,6 +1325,8 @@ func ncmDetail(c ncmCandidate) ncmInfo {
 				if info.Year == 0 {
 					info.Year = msToYear(intField(al, "publishTime"))
 				}
+				info.Company = strField(al, "company")
+				info.AlbumDesc = strField(al, "description")
 			}
 		}
 	}
@@ -1412,6 +1418,14 @@ func (s *scanner) scrapeNCM(sg *song) bool {
 		}
 		if sg.CoverPath == "" && sg.CoverArt == "" && d.Cover != "" {
 			sg.CoverArt = d.Cover
+			changed = true
+		}
+		if sg.Company == "" && d.Company != "" {
+			sg.Company = d.Company
+			changed = true
+		}
+		if sg.AlbumDesc == "" && d.AlbumDesc != "" {
+			sg.AlbumDesc = d.AlbumDesc
 			changed = true
 		}
 		return changed
