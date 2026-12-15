@@ -104,3 +104,11 @@
 - 修 rem 自引用 bug（html font-size:1rem 会回退默认16px）→ 根元素固定 px
 - 实测标题字号：390屏13px / 768屏13.5 / 1024屏15 / 1440屏16 / 1920屏17
 - smoke 22/22
+
+## 第八轮：搜索框与工具栏宽度分配
+
+浏览器量坐标发现：390 屏搜索框仅 129px（筛选占 240px），320 屏仅 96px（placeholder 被挤）；
+工具栏全选/反选/清空靠右堆（x=233起），sel-info 隐藏后左边 220px 全空。
+- 搜索改 flex:1 1 auto；筛选 3 下拉改 clamp(42px,11vw,64px)：390 屏搜索 234px、320 屏 167px
+- 工具栏 flex:1 1 auto + justify-content:space-between + 按钮 flex:1：按钮均分铺满整行
+- 实测筛选文字 scrollW=clientW=41 未截断；无重叠、无横向溢出；smoke 22/22

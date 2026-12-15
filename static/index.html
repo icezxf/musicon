@@ -358,17 +358,17 @@ input,select{font:inherit;color:inherit;background:none;border:0;outline:none}
   .topbar{flex-wrap:nowrap !important;padding:6px 8px !important;gap:5px !important;align-items:center}
   .topbar-title{display:none}
   body.simple-top .topbar{display:none !important}
-  .search-box{flex:1 1 0 !important;min-width:96px;max-width:none;height:32px;order:0}
-  .topbar-actions{flex:0 1 auto !important;order:1;gap:3px;min-width:0;
-    display:grid;grid-template-columns:repeat(3,minmax(44px,78px));overflow:hidden}
+  .search-box{flex:1 1 auto !important;min-width:0;max-width:none;height:32px;order:0}
+  .topbar-actions{flex:0 0 auto !important;order:1;gap:3px;min-width:0;
+    display:grid;grid-template-columns:repeat(3,minmax(0,clamp(42px,11vw,64px)));overflow:hidden}
   .topbar-actions .select{width:100%;min-width:0;height:30px;font-size:0.7143rem;
     padding:0 2px;border-radius:5px;appearance:none;-webkit-appearance:none;
     background-image:none;text-align:center;overflow:hidden}
   /* 工具栏压成一行：按钮不折字（white-space:nowrap + 不收缩），分页槽不抢宽度 */
   .toolbar{padding:4px 8px;gap:4px;flex-wrap:nowrap;align-items:center}
   .sel-info{font-size:0.75rem;flex:0 1 auto;white-space:nowrap}
-  .toolbar-actions{flex:1 1 auto;justify-content:flex-end;gap:3px;min-width:0}
-  .toolbar-actions .btn-ghost{white-space:nowrap;flex:0 0 auto;padding:4px 6px;font-size:0.7857rem;min-height:28px}
+  .toolbar-actions{flex:1 1 auto;justify-content:space-between;gap:3px;min-width:0}
+  .toolbar-actions .btn-ghost{white-space:nowrap;flex:1 1 auto;padding:4px 2px;font-size:0.7857rem;min-height:28px}
   #pager-slot{width:auto;order:0;margin:0;flex:0 1 auto;min-width:0;overflow:hidden}
   .pager{flex-wrap:nowrap;justify-content:flex-end}
   .pager button{min-width:22px;height:26px;padding:0 4px;font-size:0.75rem}
