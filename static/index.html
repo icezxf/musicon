@@ -994,6 +994,7 @@ body.queue-open .np-bottom{padding-right:calc(60px + var(--queue-w))}
 <audio id="player"></audio>
 <div class="toast" id="toast"></div>
 
+<script src="qrcode.min.js"></script>
 <script>
 (function(){
 'use strict';
@@ -1865,7 +1866,7 @@ async function importOnlineSelected(){
 
 function renderStorageForm(st){
   const providers = st.providers, defaultId = st.defaultId, statuses = st.statuses;
-  const typeOpts = ['alist', '115', 'quark', 'quark_tv'];
+  const typeOpts = ['alist', '139', '115', 'quark', 'quark_tv'];
   const cards = providers.map(function(p, idx){
     const cfg = p.config || {};
     const stt = statuses[p.id] || {};
@@ -1895,9 +1896,12 @@ function renderStorageForm(st){
       +     typeOpts.map(function(t){ return '<option value="' + t + '"' + (t === p.type ? ' selected' : '') + '>' + t + '</option>'; }).join('')
       +   '</select></label>'
       +   '<label><div class="lbl">名称</div><input class="input" data-field="name" value="' + esc(p.name || '') + '"></label>'
-      +   '<label><div class="lbl">Base URL</div><input class="input" data-field="config.base_url" value="' + esc(cfg.base_url || '') + '" placeholder="http://host:5244"></label>'
-      +   '<label><div class="lbl">刷新用户名</div><input class="input" data-field="config.refresh_username" value="' + esc(cfg.refresh_username || '') + '"></label>'
-      +   '<label><div class="lbl">刷新密码（留空=不改）</div><input class="input" type="password" data-field="config.refresh_password" value="" placeholder="' + (cfg.refresh_password ? '••••••' : '') + '"></label>'
+      +   (p.type === '139'
+            ? '<label><div class="lbl">授权串（扫码后自动填入）</div><input class="input" data-field="config.authorization" value="' + esc(cfg.authorization || '') + '" placeholder="扫码授权后自动填入"></label>'
+              + '<label style="grid-column:1/-1"><button class="btn-ghost btn-qr139" data-idx="' + idx + '" type="button">扫码授权移动云盘</button></label>'
+            : '<label><div class="lbl">Base URL</div><input class="input" data-field="config.base_url" value="' + esc(cfg.base_url || '') + '" placeholder="http://host:5244"></label>'
+              + '<label><div class="lbl">刷新用户名</div><input class="input" data-field="config.refresh_username" value="' + esc(cfg.refresh_username || '') + '"></label>'
+              + '<label><div class="lbl">刷新密码（留空=不改）</div><input class="input" type="password" data-field="config.refresh_password" value="" placeholder="' + (cfg.refresh_password ? '••••••' : '') + '"></label>')
       + '</div>'
       + '</div>';
   }).join('');
@@ -1935,6 +1939,8 @@ function collectProviderPayload(){
     function get(f){ const el = card.querySelector('[data-field="' + f + '"]'); return el ? el.value.trim() : ''; }
     const p = { id: get('id'), type: get('type'), name: get('name'),
       config: { base_url: get('config.base_url'), refresh_username: get('config.refresh_username') } };
+    const auth = get('config.authorization');
+    if (auth) p.config.authorization = auth;
     const pw = get('config.refresh_password');
     if (pw) p.config.refresh_password = pw;
     if (!p.id) return;
@@ -1943,6 +1949,79 @@ function collectProviderPayload(){
   const def = document.querySelector('input[name="default-provider"]:checked');
   const defaultId = def ? def.dataset.defaultId : (providers[0] && providers[0].id) || '';
   return { storage_providers: providers, defaultId: defaultId };
+}
+
+/** 移动云盘扫码授权：qr-start → 画二维码 → qr-poll → 成功写入 139 provider */
+async function open139QR(idx){
+  const s = window.__providerState;
+  const provider = s.providers[idx];
+  if (!provider) return;
+  // 先确保当前配置已落库（扫码成功后 Worker 会按这个 id 写授权串）
+  try { await saveStorageSettingsSilent(); } catch(_){}
+  const name = provider.name || provider.id || '';
+  const overlay = document.createElement('div');
+  overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:9999;display:flex;align-items:center;justify-content:center;padding:20px';
+  overlay.innerHTML = '<div style="background:var(--panel,#fff);color:var(--text,#111);border-radius:14px;padding:24px;max-width:420px;width:100%;text-align:center">'
+    + '<div style="font-weight:700;font-size:16px;margin-bottom:6px">移动云盘扫码授权</div>'
+    + '<div id="qr139-msg" class="hint" style="margin-bottom:12px">正在获取二维码…</div>'
+    + '<div id="qr139-box" style="min-height:210px"></div>'
+    + '<div class="btn-row" style="justify-content:center;margin-top:14px"><button class="btn-ghost" id="qr139-cancel" type="button">取消</button></div>'
+    + '</div>';
+  document.body.appendChild(overlay);
+  const msg = overlay.querySelector('#qr139-msg');
+  const box = overlay.querySelector('#qr139-box');
+  overlay.querySelector('#qr139-cancel').onclick = function(){ if (window.__qr139Timer) clearInterval(window.__qr139Timer); overlay.remove(); };
+
+  function showLink(text){
+    box.innerHTML = '<div class="hint mono" style="word-break:break-all">' + esc(text) + '</div>'
+      + '<div class="hint">请用移动云盘 App 扫码，或复制链接在手机打开</div>';
+  }
+  function renderQr(text){
+    const Q = window.QRCode;
+    if (Q && typeof Q.toString === 'function'){
+      Q.toString(text, { type:'svg', margin:1, width:210, errorCorrectionLevel:'M' }, function(err, svg){
+        if (err || !svg){ showLink(text); return; }
+        box.innerHTML = '<div style="background:#fff;padding:8px;border-radius:10px;display:inline-block;line-height:0">' + svg + '</div>';
+        const el = box.querySelector('svg');
+        if (el){ el.setAttribute('width','210'); el.setAttribute('height','210'); el.style.cssText='display:block;width:210px;height:210px'; }
+      });
+    } else showLink(text);
+  }
+
+  try {
+    const r = await api('/api/drive139/qr-start', { method:'POST' });
+    renderQr(r.qrUrl || r.qr || r.qrcode || r.url || '');
+    msg.textContent = '请用移动云盘 App 扫码并在手机上确认';
+    let done = false;
+    window.__qr139Timer = setInterval(async function(){
+      if (done) return;
+      try {
+        const p = await api('/api/drive139/qr-poll', {
+          method:'POST', headers:{'Content-Type':'application/json'},
+          body: JSON.stringify({ token: r.token, name: name })
+        });
+        if (p.status === 'success'){
+          done = true; clearInterval(window.__qr139Timer);
+          msg.textContent = '授权成功，正在保存…';
+          // 把授权串填回表单并保存（Worker 那边也已写入同名 provider）
+          const card = document.querySelector('.provider-card[data-idx="' + idx + '"]');
+          const input = card && card.querySelector('[data-field="config.authorization"]');
+          if (input) input.value = p.authorization || '';
+          await loadSettings();
+          toast('移动云盘已授权', 'ok');
+          setTimeout(function(){ overlay.remove(); }, 600);
+        } else if (p.status === 'expired' || p.status === 'failed'){
+          done = true; clearInterval(window.__qr139Timer);
+          msg.textContent = p.message || '二维码已失效';
+          showLink(r.qrUrl || '');
+        } else {
+          msg.textContent = p.message || '等待扫码…';
+        }
+      } catch(e){ /* 轮询期间网络抖动忽略 */ }
+    }, 2000);
+  } catch(e){
+    msg.textContent = '获取二维码失败：' + e.message;
+  }
 }
 
 function bindStorageForm(){
@@ -1969,6 +2048,9 @@ function bindStorageForm(){
       s.providers.splice(idx, 1);
       refreshStorageForm();
     });
+  });
+  box.querySelectorAll('.btn-qr139').forEach(function(btn){
+    btn.addEventListener('click', function(){ open139QR(+btn.dataset.idx); });
   });
   box.querySelectorAll('.btn-test').forEach(function(btn){
     btn.addEventListener('click', async function(){

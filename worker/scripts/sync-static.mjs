@@ -13,8 +13,12 @@ if (!existsSync(src)) {
 }
 
 mkdirSync(dst, { recursive: true });
-// 只清空 index.html，避免误删手工放置的静态资源
-const target = join(dst, "index.html");
-if (existsSync(target)) rmSync(target);
-cpSync(join(src, "index.html"), target);
-console.log(`[sync-static] static/index.html -> worker/public/index.html`);
+// 只覆盖本脚本负责的两个文件，避免误删手工放置在 public/ 的其它资源
+for (const name of ["index.html", "qrcode.min.js"]) {
+  const from = join(src, name);
+  if (!existsSync(from)) continue;
+  const target = join(dst, name);
+  if (existsSync(target)) rmSync(target);
+  cpSync(from, target);
+  console.log(`[sync-static] static/${name} -> worker/public/${name}`);
+}

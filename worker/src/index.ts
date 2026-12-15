@@ -10,6 +10,7 @@ import {
 } from "./auth";
 import * as DB from "./db";
 import { ncmArtist, ncmLyric, ncmSearch, ncmSongUrl } from "./ncm-direct";
+import { qrPoll, qrStart } from "./drive139-qr";
 import { handleNavidrome } from "./navidrome";
 import { handleSubsonic } from "./subsonic";
 import { Settings } from "./settings";
@@ -97,6 +98,26 @@ async function route(req: Request, env: Env, url: URL, p: string): Promise<Respo
   if (p === "/api/web-auth/login" && req.method === "POST") return login(req, env);
   if (p === "/api/web-auth/logout") return logout(req, env);
   if (p === "/api/web-auth/session") return sessionInfo(req, env);
+
+  // 移动云盘（139）扫码登录：生成二维码深链（需登录才能用）
+  if (p === "/api/drive139/qr-start" && req.method === "POST") {
+    const user = await checkWebSession(env, req);
+    if (!user) return fail(401, "Unauthorized");
+    return json(qrStart());
+  }
+  // 轮询扫码结果；成功后 qrPoll 会把 authorization 直接写进本项目的 storage_providers
+  if (p === "/api/drive139/qr-poll" && req.method === "POST") {
+    const user = await checkWebSession(env, req);
+    if (!user) return fail(401, "Unauthorized");
+    const body = (await req.json().catch(() => ({}))) as { token?: string; name?: string };
+    if (!body.token) return fail(400, "token required");
+    const S = await Settings.load(env);
+    try {
+      return json(await qrPoll(env, S, body.token, body.name || ""));
+    } catch (e) {
+      return fail(502, String((e as Error)?.message ?? e));
+    }
+  }
 
   if (p === "/api" || p.startsWith("/api/")) {
     const user = await checkWebSession(env, req);
