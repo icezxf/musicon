@@ -395,7 +395,7 @@ input,select{font:inherit;color:inherit;background:none;border:0;outline:none}
     display:grid;grid-template-columns:repeat(3,minmax(0,clamp(42px,11vw,64px)));overflow:hidden}
   .topbar-actions .select{width:100%;min-width:0;height:30px;font-size:var(--fs-2xs);
     padding:0 2px;border-radius:5px;appearance:none;-webkit-appearance:none;
-    background-image:none;text-align:center;overflow:hidden}
+    background-image:none;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   /* 工具栏压成一行：按钮不折字（white-space:nowrap + 不收缩），分页槽不抢宽度 */
   .toolbar{padding:4px 8px;gap:4px;flex-wrap:nowrap;align-items:center}
   .sel-info{font-size:var(--fs-2xs);flex:0 1 auto;white-space:nowrap}
@@ -405,6 +405,7 @@ input,select{font:inherit;color:inherit;background:none;border:0;outline:none}
   .pager{flex-wrap:nowrap;justify-content:flex-end}
   .pager button{min-width:22px;height:26px;padding:0 4px;font-size:var(--fs-2xs)}
   .pager .pg-info{display:none}
+  .pager .pg-info.pg-compact{display:inline;margin-left:2px;font-variant-numeric:tabular-nums}
   .btn-ghost{padding:6px 10px;font-size:var(--fs-sm)}
   .list-wrap{padding:0 8px 120px}
   /* 移动端：紧凑信息行（不是大卡片），一屏尽可能多显示歌曲。
@@ -1476,6 +1477,15 @@ function render(){
   updateCounters();
 }
 
+var _lastNarrow = window.innerWidth < 560;
+window.addEventListener('resize', function(){
+  var narrow = window.innerWidth < 560;
+  if (narrow !== _lastNarrow){
+    _lastNarrow = narrow;
+    if (state.mainView === 'songs') render();
+  }
+}, {passive:true});
+
 function removePager(){
   var slot = document.getElementById('pager-slot');
   if (slot) slot.innerHTML = '';
@@ -1490,17 +1500,24 @@ function renderPager(pages, total){
   if (!slot) return;
   if (pages <= 1){ slot.innerHTML = ''; return; }
   var html = '<div class="pager" id="pager">';
-  html += '<button data-pg="1" ' + (state.page === 1 ? 'disabled' : '') + '>«</button>';
-  html += '<button data-pg="' + (state.page - 1) + '" ' + (state.page === 1 ? 'disabled' : '') + '>‹</button>';
-  var from = Math.max(1, state.page - 2);
-  var to = Math.min(pages, from + 4);
-  from = Math.max(1, to - 4);
-  for (var i = from; i <= to; i++){
-    html += '<button data-pg="' + i + '"' + (i === state.page ? ' class="active"' : '') + '>' + i + '</button>';
+  if (window.innerWidth < 560){
+    // 窄屏：完整7个按钮+页码会溢出并被"已选"文字遮住。精简为 ‹ 当前/总 ›
+    html += '<button data-pg="' + (state.page - 1) + '" ' + (state.page === 1 ? 'disabled' : '') + '>‹</button>';
+    html += '<span class="pg-info pg-compact">' + state.page + '/' + pages + '</span>';
+    html += '<button data-pg="' + (state.page + 1) + '" ' + (state.page === pages ? 'disabled' : '') + '>›</button>';
+  } else {
+    html += '<button data-pg="1" ' + (state.page === 1 ? 'disabled' : '') + '>«</button>';
+    html += '<button data-pg="' + (state.page - 1) + '" ' + (state.page === 1 ? 'disabled' : '') + '>‹</button>';
+    var from = Math.max(1, state.page - 2);
+    var to = Math.min(pages, from + 4);
+    from = Math.max(1, to - 4);
+    for (var i = from; i <= to; i++){
+      html += '<button data-pg="' + i + '"' + (i === state.page ? ' class="active"' : '') + '>' + i + '</button>';
+    }
+    html += '<button data-pg="' + (state.page + 1) + '" ' + (state.page === pages ? 'disabled' : '') + '>›</button>';
+    html += '<button data-pg="' + pages + '" ' + (state.page === pages ? 'disabled' : '') + '>»</button>';
+    html += '<span class="pg-info">' + state.page + '/' + pages + ' 页</span>';
   }
-  html += '<button data-pg="' + (state.page + 1) + '" ' + (state.page === pages ? 'disabled' : '') + '>›</button>';
-  html += '<button data-pg="' + pages + '" ' + (state.page === pages ? 'disabled' : '') + '>»</button>';
-  html += '<span class="pg-info">' + state.page + '/' + pages + ' 页</span>';
   html += '</div>';
   slot.innerHTML = html;
   var pager = document.getElementById('pager');
