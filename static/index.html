@@ -148,9 +148,11 @@ input,select{font:inherit;color:inherit;background:none;border:0;outline:none}
 .artist-header-name{font-size:var(--fs-2xl);font-weight:600;margin-bottom:10px;letter-spacing:-.3px;line-height:1.3}
 .artist-header-bio{font-size:var(--fs-sm);color:var(--text-2);line-height:1.7;white-space:pre-wrap}
 .artist-header-meta{font-size:var(--fs-xs);color:var(--text-3);margin-top:8px}
-.artist-detail-head{padding:10px 0;display:flex;align-items:center;gap:10px;min-height:54px}
-.artist-detail-head #artist-detail-back{flex:0 0 auto;width:44px;height:44px;border-radius:50%;padding:0;font-size:1.4rem;line-height:1}
+.artist-detail-head{position:absolute;left:0;top:0;z-index:2;height:0;overflow:visible}
+.artist-detail-head #artist-detail-back{position:absolute;left:0;top:-6px;width:34px;height:34px;border-radius:50%;padding:0;font-size:1.15rem;line-height:1;background:rgba(10,14,20,.7);border:1px solid var(--border);opacity:.85}
+.artist-detail-head #artist-detail-back:hover{opacity:1}
 .artist-detail-title{font-size:1rem;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#artist-detail{position:relative}
 #artist-detail-hero{margin-bottom:10px}
 #artist-detail-hero .artist-header{padding:0 6px;margin-bottom:4px}
 #artist-detail-hero .artist-header-avatar{width:80px;height:80px;font-size:var(--fs-xl)}
@@ -158,7 +160,8 @@ input,select{font:inherit;color:inherit;background:none;border:0;outline:none}
   display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3;overflow:hidden;
   cursor:pointer;margin-top:2px}
 #artist-detail-hero .artist-header-bio.expanded{-webkit-line-clamp:unset;line-clamp:unset;display:block}
-.artist-bio-toggle{display:inline-block;margin-top:4px;font-size:var(--fs-xs);color:var(--accent);cursor:pointer}
+#artist-detail-hero .artist-header-bio.has-more{position:relative}
+#artist-detail-hero .artist-header-bio.has-more:not(.expanded)::after{content:" 展开";color:var(--accent);font-size:var(--fs-xs)}
 #artist-detail-hero .artist-header-avatar{position:relative;overflow:hidden}
 .artist-avatar-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:50%}
 
@@ -893,7 +896,6 @@ body:not(.np-open) .list-wrap{padding-bottom:100px}
       <div id="artist-detail" style="display:none">
         <div class="artist-detail-head">
           <button class="btn-ghost" id="artist-detail-back" type="button" title="返回艺术家" aria-label="返回艺术家">‹</button>
-          <span class="artist-detail-title"></span>
         </div>
         <div id="artist-detail-hero"></div>
         <div class="list-header" id="artist-detail-listhead">
@@ -1978,7 +1980,6 @@ async function openArtistDetail(name){
   $('#artists-toprow').style.display = 'none';
   const box = $('#artist-detail');
   box.style.display = '';
-  const dt = box.querySelector('.artist-detail-title'); if (dt) dt.textContent = name;
   // 歌曲
   const songs = (state.songs||[]).filter(s => splitArtists(combinedArtist(s)).includes(name));
   const hero = $('#artist-detail-hero');
@@ -2009,16 +2010,8 @@ async function openArtistDetail(name){
       bio.textContent = (r && r.bio) ? r.bio : '暂无简介';
       bio.classList.remove('expanded');
       bio.onclick = function(){ bio.classList.toggle('expanded'); if (bio._toggle) bio._toggle.textContent = bio.classList.contains('expanded') ? '收起' : '展开全部'; };
-      // 简介明显很长时挂一个展开按钮（始终提供，短简介点了也无害）
-      if (!bio._toggle){
-        bio._toggle = document.createElement('span');
-        bio._toggle.className = 'artist-bio-toggle';
-        bio._toggle.textContent = '展开全部';
-        bio._toggle.onclick = function(e){ e.stopPropagation(); bio.click(); };
-        bio.parentNode.insertBefore(bio._toggle, bio.nextSibling);
-      }
-      bio._toggle.style.display = (r && r.bio && r.bio.length > 90) ? '' : 'none';
-      bio._toggle.textContent = '展开全部';
+      // 长简介显示"…"提示，点击简介本身展开/收起，不再单独占一行
+      bio.classList.toggle('has-more', !!(r && r.bio && r.bio.length > 90));
     }
   } catch(e){
     const bio = document.getElementById('adh-bio');
