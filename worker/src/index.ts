@@ -650,7 +650,11 @@ async function handle(
       const paths = src.paths || [];
       if (!paths.length) return fail(400, "该音源没有配置任何路径");
       const taskId = shortId("scan");
-      const dispatched = await dispatchScan(env, { task_id: taskId, source_id: body.source_id });
+      const dispatched = await dispatchScan(env, {
+        task_id: taskId,
+        source_id: body.source_id,
+        ...(body.mode === "full" ? { mode: "full", full: "true" } : {}),
+      });
       if (!dispatched.ok) return scanDispatchFailed(dispatched.message);
       await DB.createScanTask(env, taskId, paths[0].path, body.mode || "", paths[0].provider_id, body.source_id);
       return json({ message: "扫描任务已创建", task_id: taskId, dispatched: true });
@@ -666,7 +670,10 @@ async function handle(
       return fail(400, "音源 ID 非法");
     }
     const taskId = shortId("scan");
-    const dispatched = await dispatchScan(env, { task_id: taskId, path: body.path, source });
+    const dispatched = await dispatchScan(env, {
+      task_id: taskId, path: body.path, source,
+      ...(body.mode === "full" ? { mode: "full", full: "true" } : {}),
+    });
     if (!dispatched.ok) return scanDispatchFailed(dispatched.message);
     await S.set(env, "last_scan_path", body.path);
     await DB.createScanTask(env, taskId, body.path, body.mode || "", source, "");

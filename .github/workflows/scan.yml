@@ -66,5 +66,7 @@ jobs:
           SCAN_SOURCE_ID: ${{ inputs.source_id }}
           FULL: ${{ inputs.full }}
         run: |
-          /tmp/musicon-scanner -max "${MAX_FILES:-0}"
+          FULL_FLAG=""
+          if [ "$FULL" = "true" ]; then FULL_FLAG="-full"; fi
+          /tmp/musicon-scanner -max "${MAX_FILES:-0}" $FULL_FLAG
         timeout-minutes: 170
