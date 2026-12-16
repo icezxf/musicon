@@ -653,7 +653,7 @@ async function handle(
       const dispatched = await dispatchScan(env, {
         task_id: taskId,
         source_id: body.source_id,
-        ...(body.mode === "full" ? { mode: "full", full: "true" } : {}),
+        ...(body.mode === "full" ? { full: "true" } : {}),
       });
       if (!dispatched.ok) return scanDispatchFailed(dispatched.message);
       await DB.createScanTask(env, taskId, paths[0].path, body.mode || "", paths[0].provider_id, body.source_id);
@@ -672,7 +672,7 @@ async function handle(
     const taskId = shortId("scan");
     const dispatched = await dispatchScan(env, {
       task_id: taskId, path: body.path, source,
-      ...(body.mode === "full" ? { mode: "full", full: "true" } : {}),
+      ...(body.mode === "full" ? { full: "true" } : {}),
     });
     if (!dispatched.ok) return scanDispatchFailed(dispatched.message);
     await S.set(env, "last_scan_path", body.path);
