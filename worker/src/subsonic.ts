@@ -139,6 +139,7 @@ interface Ctx {
   req: Request;
   env: Env;
   S: Settings;
+  waitUntil?: (p: Promise<unknown>) => void;
   /** 等价 Go 的 r.FormValue：POST 表单值优先，其次 query */
   q1: (k: string) => string;
   /** 等价 Go 的 r.Form[k]：表单多值 + query 多值 */
@@ -1181,11 +1182,38 @@ async function stream(ctx: Ctx, user: string): Promise<Response> {
 
   try {
     // 走统一存储门面：AList / 移动云盘 139 等驱动都能播放
-    const u = await storageFor(ctx.env, ctx.S, s.provider_id || "alist-1").url(s.path);
+    const storage = storageFor(ctx.env, ctx.S, s.provider_id || "alist-1");
+    const u = await storage.url(s.path);
+    // 切歌预取：139 的 getDownloadUrl 每首首次要 3~4s（URL按path独立缓存），
+    // 播放当前歌时在后台把队列里相邻的几首直链签好，切歌时命中缓存秒开。
+    if (ctx.waitUntil && s.provider_id && StorageKindIs139(ctx.S, s.provider_id)) {
+      ctx.waitUntil(prefetchNeighbors(ctx, s, user));
+    }
     return redirect(u, "no-store");
   } catch (e) {
     return writeErr(ctx, 0, String((e as Error).message));
   }
+}
+
+/** 判断 provider 是否为 139（预取只对 139 有意义，AList 取链很快） */
+function StorageKindIs139(S: Settings, providerID: string): boolean {
+  const t = S.providerType(providerID);
+  return t === "139" || t === "mcloud";
+}
+
+/** 后台预取：把同 source 的邻近歌曲直链提前签好进缓存（切歌提速） */
+async function prefetchNeighbors(ctx: Ctx, cur: { id?: string; provider_id?: string; source_id?: string }, user: string): Promise<void> {
+  try {
+    const role = await DB.getUserRole(ctx.env, user);
+    const all = await DB.listSongs(ctx.env, user, role);
+    // 取同 source 内、按文件顺序相邻的 3 首（跳过当前和无路径的）
+    const pool = all.filter((x) => x.id !== cur.id && x.path && x.provider_id === cur.provider_id);
+    const idx = pool.findIndex((x) => x.source_id === cur.source_id);
+    const start = idx >= 0 ? idx : 0;
+    const targets = pool.slice(start, start + 3);
+    const storage = storageFor(ctx.env, ctx.S, cur.provider_id || "alist-1");
+    await Promise.all(targets.map((t) => storage.url(t.path).catch(() => "")));
+  } catch { /* 预取失败不影响播放 */ }
 }
 
 // ==================== 歌单 ====================
@@ -1714,12 +1742,12 @@ function stripMf(id: string): string { return id.startsWith("mf-") ? id.slice(3)
 
 // ==================== 入口 ====================
 
-export async function handleSubsonic(req: Request, env: Env, S: Settings, p: string): Promise<Response> {
+export async function handleSubsonic(req: Request, env: Env, S: Settings, p: string, waitUntil?: (p: Promise<unknown>) => void): Promise<Response> {
   const url = new URL(req.url);
   const form: Record<string, string[]> = req.method === "POST" ? await readForm(req) : {};
   const q1 = (k: string): string => form[k]?.[0] ?? url.searchParams.get(k) ?? "";
   const qAll = (k: string): string[] => [...(form[k] ?? []), ...url.searchParams.getAll(k)];
-  const ctx: Ctx = { req, env, S, q1, qAll };
+  const ctx: Ctx = { req, env, S, q1, qAll, waitUntil };
 
   // /rest/xxx.view → xxx
   const method = p.replace(/^\/rest\/?/, "").replace(/\.view$/, "");

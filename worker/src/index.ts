@@ -149,7 +149,7 @@ async function route(req: Request, env: Env, url: URL, p: string, t0 = Date.now(
   // Subsonic 协议（/rest/*）自己解析 u/p/t/s 鉴权，不能走网页 cookie 门禁
   if (p === "/rest" || p.startsWith("/rest/")) {
     const S = await Settings.load(env);
-    const resp = await handleSubsonic(req, env, S, p);
+    const resp = await handleSubsonic(req, env, S, p, ctx ? (pr) => ctx.waitUntil(pr) : undefined);
     logClientAsync(env, req, url, "subsonic", resp, t0, ctx);
     return resp;
   }
