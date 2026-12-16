@@ -211,7 +211,7 @@ input,select{font:inherit;color:inherit;background:none;border:0;outline:none}
 .cover-fallback{display:flex;align-items:center;justify-content:center;
   font-size:var(--fs-md);font-weight:600;color:var(--text-3)}
 .col-title{min-width:0}
-.col-title-text{font-weight:500;font-size:var(--fs-md);line-height:1.35;
+.col-title-text{font-weight:500;font-size:var(--fs-md);line-height:1.4;
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .col-artist,.col-album{color:var(--text-2);font-size:var(--fs-sm);
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -354,7 +354,7 @@ input,select{font:inherit;color:inherit;background:none;border:0;outline:none}
     row-gap:1px}
   .list-header .col-cover,.list-header .col-album,.list-header .col-prov,
   .row .col-cover,.row .col-album,.row .col-prov{display:none}
-  .row .col-title,.row .col-artist{line-height:1.25}
+  .row .col-title,.row .col-artist{line-height:1.4}
   .row .col-artist{color:var(--text-2);font-size:var(--fs-sm)}
   .artist-link,.album-link{min-height:0}  /* 行内歌手/专辑链接别用 44px 触控最小高，会撑高行 */
   .row .col-title{display:flex;align-items:center}
@@ -403,15 +403,15 @@ input,select{font:inherit;color:inherit;background:none;border:0;outline:none}
     grid-template-areas:"chk cover title dur play" "chk cover artist dur play"}
   .row{column-gap:clamp(4px,1.5vw,8px);row-gap:3px;padding:clamp(7px,1.8vw,10px) 6px;
     border-bottom:1px solid var(--border);min-height:clamp(54px,7.5vh,64px)}
-  .row .col-title-text{line-height:1.3}
-  .row .col-artist{line-height:1.3}
+  .row .col-title-text{line-height:1.4}
+  .row .col-artist{line-height:1.4}
   .row:hover,.row.selected{background:var(--bg-1)}
   .row.selected{box-shadow:inset 3px 0 0 var(--accent)}
   .row .col-num,.row .col-album,.row .col-prov{display:none}
   .row .col-cover{display:flex}  /* 900 断点隐藏了，手机行要用封面，恢复 */
   .row .col-cover .cover{width:clamp(30px,9vw,38px);height:clamp(30px,9vw,38px)}
-  .row .col-title-text{font-size:var(--fs-md);font-weight:500;line-height:1.2}
-  .row .col-artist{font-size:var(--fs-xs);color:var(--text-2);line-height:1.2}
+  .row .col-title-text{font-size:var(--fs-md);font-weight:500;line-height:1.35}
+  .row .col-artist{font-size:var(--fs-xs);color:var(--text-2);line-height:1.35}
   .row .col-dur{text-align:right;font-size:var(--fs-xs)}
   .row .play-btn{width:32px;height:32px}
   .artist-link,.album-link{min-height:0}
@@ -656,7 +656,7 @@ body.queue-open .np-bottom{padding-right:calc(60px + var(--queue-w))}
   .row{grid-template-columns:16px 32px minmax(0,1fr) 38px 30px;column-gap:5px;padding:4px 4px}
   .row .col-cover .cover{width:30px;height:30px}
   .row .col-title-text{font-size:var(--fs-sm)}
-  .grid{grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:6px}
+  .grid{grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:10px}
   .gcard-cover,.q-cover{border-radius:var(--r)}
 }
 
@@ -871,7 +871,7 @@ body:not(.np-open) .list-wrap{padding-bottom:100px}
     </div>
 
     <div class="list-wrap" id="view-artists" style="display:none">
-      <div style="padding:6px 0;display:flex;align-items:center;gap:8px">
+      <div style="padding:10px 0;display:flex;align-items:center;gap:10px">
         <b style="font-size:14px;flex-shrink:0">艺术家</b>
         <input id="artists-search" class="input" placeholder="搜索艺术家…" style="flex:1;min-width:0;max-width:280px;height:34px;padding:0 10px;background:var(--bg-2);border:1px solid var(--border);border-radius:var(--r);color:var(--text)">
         <div style="flex:1"></div>
@@ -881,7 +881,7 @@ body:not(.np-open) .list-wrap{padding-bottom:100px}
     </div>
 
     <div class="list-wrap" id="view-albums" style="display:none">
-      <div style="padding:6px 0;display:flex;align-items:center;gap:8px">
+      <div style="padding:10px 0;display:flex;align-items:center;gap:10px">
         <b style="font-size:14px;flex-shrink:0">专辑</b>
         <input id="albums-search" class="input" placeholder="搜索专辑…" style="flex:1;min-width:0;max-width:280px;height:34px;padding:0 10px;background:var(--bg-2);border:1px solid var(--border);border-radius:var(--r);color:var(--text)">
         <div style="flex:1"></div>
