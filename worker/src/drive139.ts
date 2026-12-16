@@ -107,6 +107,9 @@ function pick139Url(d: { cdnUrl?: string; url?: string } | undefined | null): st
 /** 路由发现的 host 缓存（每 isolate 一份，10 分钟） */
 const hostCache = new Map<string, { host: string; at: number }>();
 
+/** 每 isolate 的直链内存缓存（D1 查询也省掉） */
+const urlMemo = new Map<string, { url: string; expires: number; fileId: string; fileAt: number }>();
+
 type Ctx = { auth: string; account: string; host: string };
 
 export class Drive139 {
@@ -363,6 +366,9 @@ export class Drive139 {
 
   async url(path: string): Promise<string> {
     const now = Date.now();
+    const memoKey = this.providerId + "\u0000" + path;
+    const memo = urlMemo.get(memoKey);
+    if (memo && memo.expires > now + 30_000) return memo.url;
     // 缓存：139 直链带 X-Amz-Expires（实测 900s）；路径→fileId 基本不变
     let cached: { file_id?: string; file_at?: number; url?: string; url_expires?: number } | null = null;
     try {
@@ -372,7 +378,10 @@ export class Drive139 {
         .bind(this.providerId, path)
         .first();
     } catch { /* 表还没建就忽略 */ }
-    if (cached?.url && Number(cached.url_expires || 0) > now + 30_000) return cached.url;
+    if (cached?.url && Number(cached.url_expires || 0) > now + 30_000) {
+      urlMemo.set(memoKey, { url: cached.url, expires: Number(cached.url_expires), fileId: String(cached.file_id || ""), fileAt: Number(cached.file_at || 0) });
+      return cached.url;
+    }
 
     const tA = Date.now();
     const ctx = await this.makeCtx();
@@ -420,6 +429,7 @@ export class Drive139 {
         .bind(this.providerId, path, fileId, now, u, now + ttlMs)
         .run();
     } catch { /* 缓存写失败不影响返回 */ }
+    urlMemo.set(memoKey, { url: u, expires: now + ttlMs, fileId, fileAt: now });
     return u;
   }
 }

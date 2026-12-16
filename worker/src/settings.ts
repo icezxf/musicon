@@ -2,6 +2,8 @@ import type { AListProviderConfig, Env } from "./types";
 import { trimRightSlash } from "./util";
 
 /** 一次请求内只读一次 app_settings，行为对齐 Go 版 settings.Manager 的缓存语义 */
+let settingsCache: { s: Settings; at: number } | null = null;
+
 export class Settings {
   private m: Record<string, string>;
 
@@ -10,10 +12,18 @@ export class Settings {
   }
 
   static async load(env: Env): Promise<Settings> {
+    // stream 等高频路径每次都要读 app_settings（D1 每查一次上百 ms），短缓存 10 秒
+    if (settingsCache && Date.now() - settingsCache.at < 10_000) return settingsCache.s;
     const rows = await env.DB.prepare("SELECT key, value FROM app_settings").all<{ key: string; value: string }>();
     const m: Record<string, string> = {};
     for (const r of rows.results || []) m[r.key] = r.value;
-    return new Settings(m);
+    const s = new Settings(m);
+    settingsCache = { s, at: Date.now() };
+    return s;
+  }
+
+  static invalidate(): void {
+    settingsCache = null;
   }
 
   get(key: string): string {
@@ -32,6 +42,7 @@ export class Settings {
       .bind(key, value)
       .run();
     this.m[key] = value;
+    settingsCache = null; // 本 isolate 立即失效；其他 isolate 最多 10 秒陈旧
   }
 
   // ---------- AList 配置（端口自 settings.GetAList / GetAListByID） ----------

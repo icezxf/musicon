@@ -18,13 +18,15 @@ import { storageFor } from "./storage";
 import type { Env, SongRow } from "./types";
 import { fail, fetchT, json, num, parseDur, shortId, strOf, truncate } from "./util";
 
+type ExecCtx = { waitUntil(p: Promise<unknown>): void };
+
 export default {
-  async fetch(req: Request, env: Env): Promise<Response> {
+  async fetch(req: Request, env: Env, ctx?: ExecCtx): Promise<Response> {
     const url = new URL(req.url);
     const p = normPath(url.pathname);
     const t0 = Date.now();
     try {
-      return await route(req, env, url, p, t0);
+      return await route(req, env, url, p, t0, ctx);
     } catch (e) {
       console.error("[worker] unhandled", p, e);
       const msg = String((e as Error)?.message ?? e);
@@ -37,7 +39,13 @@ export default {
 };
 
 /** 客户端协议诊断日志：只记录路径/参数名/鉴权有无/状态/简介长度，绝不记录密码和 token 值 */
-async function logClient(env: Env, req: Request, url: URL, protocol: string, resp: Response, t0 = Date.now()): Promise<void> {
+function logClientAsync(env: Env, req: Request, url: URL, protocol: string, resp: Response, t0: number, ctx?: ExecCtx): void {
+  // 诊断日志不该拖慢响应：有 ctx 就放到响应之后（waitUntil），否则同步等
+  const p = logClientNow(env, req, url, protocol, resp, t0);
+  if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(p.catch(() => undefined));
+}
+
+async function logClientNow(env: Env, req: Request, url: URL, protocol: string, resp: Response, t0 = Date.now()): Promise<void> {
   try {
     const p = url.pathname;
     // 封面图不记；音频流记（带耗时/跳转主机，诊断播放慢）
@@ -111,7 +119,7 @@ function normPath(pathname: string): string {
   return p === "" ? "/" : p;
 }
 
-async function route(req: Request, env: Env, url: URL, p: string, t0 = Date.now()): Promise<Response> {
+async function route(req: Request, env: Env, url: URL, p: string, t0 = Date.now(), ctx?: ExecCtx): Promise<Response> {
   if (p === "/health") {
     return new Response("ok", { headers: { "content-type": "text/plain; charset=utf-8" } });
   }
@@ -132,7 +140,7 @@ async function route(req: Request, env: Env, url: URL, p: string, t0 = Date.now(
   if (p === "/rest" || p.startsWith("/rest/")) {
     const S = await Settings.load(env);
     const resp = await handleSubsonic(req, env, S, p);
-    await logClient(env, req, url, "subsonic", resp, t0);
+    logClientAsync(env, req, url, "subsonic", resp, t0, ctx);
     return resp;
   }
 
@@ -142,7 +150,7 @@ async function route(req: Request, env: Env, url: URL, p: string, t0 = Date.now(
     const S = await Settings.load(env);
     const nd = await handleNavidrome(req, env, S, p);
     if (nd) {
-      await logClient(env, req, url, "navidrome", nd, t0);
+      logClientAsync(env, req, url, "navidrome", nd, t0, ctx);
       return nd;
     }
   }

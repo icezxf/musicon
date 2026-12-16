@@ -37,6 +37,20 @@ export async function listSongs(
   return r.results || [];
 }
 
+/** 播放路径只要少数几列，避免把整段歌词一起读出来 */
+type StreamSong = Pick<SongRow, "id" | "path" | "provider_id" | "fmt" | "source_id" | "title" | "artist" | "album">;
+const streamSongCache = new Map<string, { s: StreamSong; at: number }>();
+
+export async function getSongForStream(env: Env, id: string): Promise<StreamSong | null> {
+  const c = streamSongCache.get(id);
+  if (c && Date.now() - c.at < 15_000) return c.s;
+  const s = await env.DB.prepare("SELECT id,path,provider_id,fmt,source_id,title,artist,album FROM songs WHERE id=?")
+    .bind(id)
+    .first<StreamSong>();
+  if (s) streamSongCache.set(id, { s, at: Date.now() });
+  return s;
+}
+
 export async function getSong(env: Env, id: string): Promise<SongRow | null> {
   return await env.DB.prepare(`SELECT ${SONG_COLUMNS}, lyrics FROM songs WHERE id=?`)
     .bind(id)
@@ -549,12 +563,18 @@ export async function deleteSource(env: Env, id: string): Promise<void> {
 
 // ============ 用户 ============
 
+const roleCache = new Map<string, { role: string; at: number }>();
+
 export async function getUserRole(env: Env, username: string): Promise<string> {
   if (!username) return "";
+  const c = roleCache.get(username);
+  if (c && Date.now() - c.at < 10_000) return c.role;
   const r = await env.DB.prepare("SELECT role FROM subsonic_users WHERE username=? AND enabled=1")
     .bind(username)
     .first<{ role: string }>();
-  return r?.role ?? "";
+  const role = r?.role ?? "";
+  roleCache.set(username, { role, at: Date.now() });
+  return role;
 }
 
 export async function listUsersWithSources(env: Env): Promise<Record<string, unknown>[]> {

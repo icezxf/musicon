@@ -310,13 +310,21 @@ function writeErr(ctx: Ctx, code: number, msg: string): Response {
 
 // ==================== 鉴权 ====================
 
+const passCache = new Map<string, { pass: string; at: number }>();
+
 async function verifySubsonic(env: Env, u: string, p: string, t: string, s: string): Promise<boolean> {
   if (!u) return false;
-  const row = await env.DB.prepare("SELECT password FROM subsonic_users WHERE username=? AND enabled=1")
-    .bind(u)
-    .first<{ password: string }>();
-  if (!row) return false;
-  const stored = row.password ?? "";
+  let stored: string | null = null;
+  const c = passCache.get(u);
+  if (c && Date.now() - c.at < 20_000) stored = c.pass;
+  if (stored === null) {
+    const row = await env.DB.prepare("SELECT password FROM subsonic_users WHERE username=? AND enabled=1")
+      .bind(u)
+      .first<{ password: string }>();
+    if (!row) return false;
+    stored = row.password ?? "";
+    passCache.set(u, { pass: stored, at: Date.now() });
+  }
 
   // 方式 1：明文 p=（支持 enc: 十六进制）
   if (p) {
@@ -1154,13 +1162,17 @@ async function lxPlayURL(S: Settings, s: SongRow): Promise<string> {
 
 async function stream(ctx: Ctx, user: string): Promise<Response> {
   const id = ctx.q1("id");
-  const s = await DB.getSong(ctx.env, stripMf(id));
+  const s = await DB.getSongForStream(ctx.env, stripMf(id));
   if (!s) return writeErr(ctx, 70, "Song not found");
-  if (!(await DB.userCanSeeSong(ctx.env, user, s.id))) return writeErr(ctx, 50, "无权访问");
+  // 省掉 userCanSeeSong 里的第二次 songs 查询
+  const role = await DB.getUserRole(ctx.env, user);
+  if (role !== "admin" && s.source_id && !(await DB.userCanSeeSource(ctx.env, user, s.source_id))) {
+    return writeErr(ctx, 50, "无权访问");
+  }
 
   if (s.fmt === "VIRTUAL" || s.id.startsWith("lxv-")) {
     try {
-      const u = await lxPlayURL(ctx.S, s);
+      const u = await lxPlayURL(ctx.S, s as SongRow);
       return redirect(u, "no-store");
     } catch (e) {
       return writeErr(ctx, 0, "在线歌曲播放需要 lxserver 配置自定义音源：" + String((e as Error).message));
