@@ -104,7 +104,7 @@ input,select{font:inherit;color:inherit;background:none;border:0;outline:none}
   padding:0 12px;height:38px;transition:border-color .15s}
 .search-box:focus-within{border-color:var(--accent);background:var(--bg-1)}
 .search-box svg{width:15px;height:15px;color:var(--text-3);flex-shrink:0}
-.search-box input{flex:1;font-size:var(--fs-md)}
+.search-box input{flex:1 1 auto;min-width:0;width:100%;font-size:var(--fs-md)}
 .search-box input::placeholder{color:var(--text-3)}
 .topbar-actions{display:flex;gap:8px;margin-left:auto}
 .select{height:38px;padding:0 32px 0 12px;border-radius:var(--r);
@@ -148,6 +148,10 @@ input,select{font:inherit;color:inherit;background:none;border:0;outline:none}
 .artist-header-name{font-size:var(--fs-2xl);font-weight:600;margin-bottom:10px;letter-spacing:-.3px;line-height:1.3}
 .artist-header-bio{font-size:var(--fs-sm);color:var(--text-2);line-height:1.7;white-space:pre-wrap}
 .artist-header-meta{font-size:var(--fs-xs);color:var(--text-3);margin-top:8px}
+.artist-detail-head{padding:6px 0 10px}
+.artist-detail-hero{margin-bottom:10px}
+#artist-detail .list-header,#artist-detail .row{grid-template-columns:var(--row-cols,auto)}
+.artist-detail-hero .artist-header-avatar{width:96px;height:96px;font-size:var(--fs-2xl)}
 
 .list-wrap{flex:1 1 0;min-height:0;overflow-y:auto;overflow-x:hidden;padding:0 28px 100px;
   transition:padding-right .24s cubic-bezier(.4,0,.2,1)}
@@ -877,6 +881,17 @@ body:not(.np-open) .list-wrap{padding-bottom:100px}
         <div style="flex:1"></div>
         <span style="font-size:12px;color:var(--text-3)" id="artists-count-label"></span>
       </div>
+      <div id="artist-detail" style="display:none">
+        <div class="artist-detail-head">
+          <button class="btn-ghost" id="artist-detail-back" type="button" title="返回">‹ 返回艺术家</button>
+        </div>
+        <div id="artist-detail-hero"></div>
+        <div class="list-header" id="artist-detail-listhead">
+          <div></div><div style="text-align:center">#</div><div></div><div></div>
+          <div>标题</div><div>艺术家</div><div>专辑</div><div>时长</div><div>音源</div>
+        </div>
+        <div id="artist-detail-songs"></div>
+      </div>
       <div id="artists-body"><div class="skeleton"><div class="sk-row"></div><div class="sk-row"></div></div></div>
     </div>
 
@@ -1400,24 +1415,8 @@ function renderAlbumHeader(){
   }
 }
 
-function render(){
-  if (state.mainView !== 'songs') return;
-  renderArtistHeader();
-  renderAlbumHeader();
-  const all = state.filtered;
-  const total = all.length;
-  const size = state.pageSize;
-  const pages = Math.max(1, Math.ceil(total / size));
-  if (state.page > pages) state.page = pages;
-  if (state.page < 1) state.page = 1;
-  const start = (state.page - 1) * size;
-  const list = all.slice(start, start + size);
-  const body = $('#list-body');
-  if (!list.length){
-    body.innerHTML = '<div class="empty"><div class="empty-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></div><div class="empty-title">没有匹配的歌曲</div><div class="empty-sub">' + (isAdmin() ? '换个关键词或调整筛选' : '如果你是新用户，请联系管理员分配音源权限') + '</div></div>';
-    removePager(); updateCounters(); return;
-  }
-  body.innerHTML = list.map(function(s, i){
+function songRowsHTML(list, start){
+  return list.map(function(s, i){
     const idx = start + i + 1;
     const sel = state.selected.has(s.id);
     const img = coverUrl(s);
@@ -1441,6 +1440,26 @@ function render(){
       + '<div class="col-prov ' + (pv ? 'virtual' : '') + '" title="' + esc(sname) + '">' + esc(sname || '—') + '</div>'
       + '</div>';
   }).join('');
+}
+
+function render(){
+  if (state.mainView !== 'songs') return;
+  renderArtistHeader();
+  renderAlbumHeader();
+  const all = state.filtered;
+  const total = all.length;
+  const size = state.pageSize;
+  const pages = Math.max(1, Math.ceil(total / size));
+  if (state.page > pages) state.page = pages;
+  if (state.page < 1) state.page = 1;
+  const start = (state.page - 1) * size;
+  const list = all.slice(start, start + size);
+  const body = $('#list-body');
+  if (!list.length){
+    body.innerHTML = '<div class="empty"><div class="empty-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></div><div class="empty-title">没有匹配的歌曲</div><div class="empty-sub">' + (isAdmin() ? '换个关键词或调整筛选' : '如果你是新用户，请联系管理员分配音源权限') + '</div></div>';
+    removePager(); updateCounters(); return;
+  }
+  body.innerHTML = songRowsHTML(list, start);
   renderPager(pages, total);
   updateCounters();
 }
@@ -1939,6 +1958,52 @@ function renderUsers(){
       } catch (e){ toast('删除失败：' + e.message, 'err'); }
     });
   });
+}
+
+let _artistDetailName = null;
+async function openArtistDetail(name){
+  if (!name) return;
+  _artistDetailName = name;
+  $('#artists-body').style.display = 'none';
+  const head = $('#artists-body').previousElementSibling;
+  if (head) head.style.display = 'none';
+  const box = $('#artist-detail');
+  box.style.display = '';
+  // 歌曲
+  const songs = (state.songs||[]).filter(s => splitArtists(combinedArtist(s)).includes(name));
+  const hero = $('#artist-detail-hero');
+  const initial = name.charAt(0).toUpperCase();
+  hero.innerHTML = '<div class="artist-header">'
+    + '<div class="artist-header-avatar" id="adh-avatar">' + esc(initial) + '</div>'
+    + '<div class="artist-header-name">' + esc(name) + '</div>'
+    + '<div class="artist-header-meta">' + songs.length + ' 首歌曲</div>'
+    + '<div class="artist-header-bio" id="adh-bio">加载中…</div>'
+    + '</div>';
+  $('#artist-detail-songs').innerHTML = songs.length
+    ? songRowsHTML(songs, 0)
+    : '<div class="empty"><div class="empty-title">没有歌曲</div></div>';
+  // 头像
+  const img = new Image();
+  img.onload = function(){ const el=document.getElementById('adh-avatar'); if(el && _artistDetailName===name){ el.style.backgroundImage='url("/api/artist/image?name='+encodeURIComponent(name)+'")'; el.textContent=''; } };
+  img.src = '/api/artist/image?name=' + encodeURIComponent(name);
+  // 简介
+  try {
+    const r = await api('/api/artist/photo?name=' + encodeURIComponent(name));
+    if (_artistDetailName !== name) return;
+    const bio = document.getElementById('adh-bio');
+    if (bio) bio.textContent = (r && r.bio) ? r.bio : '暂无简介';
+  } catch(e){
+    const bio = document.getElementById('adh-bio');
+    if (bio) bio.textContent = '简介加载失败';
+  }
+}
+function closeArtistDetail(){
+  _artistDetailName = null;
+  $('#artist-detail').style.display = 'none';
+  $('#artists-body').style.display = '';
+  const det = $('#artist-detail');
+  const head = det && det.previousElementSibling;
+  if (head) head.style.display = '';
 }
 
 function renderUserSourceList(checked){
@@ -3183,15 +3248,33 @@ if ($('#albums-search')) $('#albums-search').addEventListener('input', debounce(
 if ($('#artists-body')) $('#artists-body').addEventListener('click', function(e){
   var card = e.target.closest('.gcard');
   if (!card) return;
-  state.filterArtist = card.dataset.artist;
-  state.filterAlbum = null;
-  state.view = 'artist';
-  state.activePlaylistId = null;
-  state.selected.clear();
-  _lastArtistHeaderName = null;
-  switchMainView('songs');
-  renderSidebar(); setViewTitle(); applyFilter(); saveUIState();
+  openArtistDetail(card.dataset.artist);
 });
+document.addEventListener('click', function(e){
+  if (e.target.closest('#artist-detail-back')){
+    e.stopPropagation();
+    _artistDetailName = null;
+    const d = document.getElementById('artist-detail'); if (d) d.style.display='none';
+    const g = document.getElementById('artists-body'); if (g) g.style.display='';
+    // artists-body 的前一个兄弟是 detail 面板；搜索行要再往前一个
+    const det = document.getElementById('artist-detail');
+    const h = det && det.previousElementSibling; if (h) h.style.display='';
+  }
+});
+// 详情内的播放按钮复用全局播放逻辑（事件委托到 detail-songs）
+if ($('#artist-detail-songs')) $('#artist-detail-songs').addEventListener('click', function(e){
+  const pb = e.target.closest('.play-btn');
+  if (pb){
+    e.stopPropagation();
+    const list = (state.songs||[]).filter(s => splitArtists(combinedArtist(s)).includes(_artistDetailName));
+    const song = list.find(s => s.id === pb.dataset.id);
+    if (song) startPlay(song, list);
+    return;
+  }
+});
+// 切换到别的视图时关闭详情
+const _origSwitch = switchMainView;
+switchMainView = function(name){ if (name !== 'artists' && _artistDetailName) closeArtistDetail(); return _origSwitch(name); };
 
 if ($('#albums-body')) $('#albums-body').addEventListener('click', function(e){
   var card = e.target.closest('.gcard');
