@@ -890,6 +890,37 @@ func splitArtists(v string) []string {
 	return out
 }
 
+// fetchCover 下载网易云封面（带 referer/uа），返回字节和 mime
+func (s *scanner) fetchCover(rawURL string) ([]byte, string, error) {
+	if rawURL == "" {
+		return nil, "", fmt.Errorf("empty url")
+	}
+	req, err := http.NewRequest("GET", rawURL, nil)
+	if err != nil {
+		return nil, "", err
+	}
+	req.Header.Set("Referer", "https://music.163.com/")
+	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
+	client := &http.Client{Timeout: 15 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, "", fmt.Errorf("cover http %d", resp.StatusCode)
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+	if err != nil {
+		return nil, "", err
+	}
+	mime := resp.Header.Get("Content-Type")
+	if i := strings.IndexByte(mime, ';'); i >= 0 {
+		mime = mime[:i]
+	}
+	return data, mime, nil
+}
+
 // saveCover 存两档缩略图（96/500）+ 原图；同一张图只传一次
 func (s *scanner) saveCover(data []byte, mime string) (string, error) {
 	h := sha1.Sum(data)
@@ -1416,8 +1447,18 @@ func (s *scanner) scrapeNCM(sg *song) bool {
 			sg.Lyrics = d.Lyrics
 			changed = true
 		}
-		if sg.CoverPath == "" && sg.CoverArt == "" && d.Cover != "" {
-			sg.CoverArt = d.Cover
+		if sg.CoverPath == "" && d.Cover != "" {
+			// 把网易云封面下载进 R2（和本地内嵌封面同一套 96/500/原图），
+			// 前端优先用 R2 的 cover_path；cover_art 外链保留作兜底。
+			if data, mime, err := s.fetchCover(d.Cover); err == nil && len(data) > 0 {
+				if name, e := s.saveCover(data, mime); e == nil && name != "" {
+					sg.CoverPath = "covers/" + name
+				} else {
+					sg.CoverArt = d.Cover
+				}
+			} else {
+				sg.CoverArt = d.Cover
+			}
 			changed = true
 		}
 		if sg.Company == "" && d.Company != "" {
