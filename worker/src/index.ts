@@ -128,6 +128,16 @@ async function route(req: Request, env: Env, url: URL, p: string, t0 = Date.now(
   // 封面（公开，和 Go 版一致：不走 session）
   if (p.startsWith("/api/covers/thumb/")) return coverThumb(env, p);
   if (p.startsWith("/app/data/covers/")) return coverRaw(env, p);
+  // 歌手头像（公开图片：<img src> 不会带登录 cookie，必须和封面一样免鉴权）
+  if (p === "/api/artist/image" && req.method === "GET") {
+    const name = url.searchParams.get("name") || "";
+    if (!name) return fail(400, "name required");
+    const pubS = await Settings.load(env);
+    let pic = (await DB.loadArtist(env, name))?.pic || "";
+    if (!pic) { try { pic = (await ncmArtist(name)).pic; } catch { /* ignore */ } }
+    if (!pic) return new Response("not found", { status: 404 });
+    return proxyImage(pic);
+  }
 
   // 音频流（内部自己校验 session）
   const streamMatch = /^\/api\/songs\/(.+)\/stream$/.exec(p);
@@ -475,20 +485,6 @@ async function handle(
     } catch (e) {
       return fail(502, String((e as Error).message));
     }
-  }
-  if (p === "/api/artist/image" && method === "GET") {
-    const name = url.searchParams.get("name") || "";
-    if (!name) return new Response("not found", { status: 404 });
-    let pic = (await DB.loadArtist(env, name))?.pic || "";
-    if (!pic) {
-      try {
-        pic = (await ncmArtist(name)).pic;
-      } catch {
-      /* ignore */
-    }
-    }
-    if (!pic) return new Response("not found", { status: 404 });
-    return proxyImage(pic);
   }
 
   // ---------- AList 目录 ----------

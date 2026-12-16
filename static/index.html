@@ -149,9 +149,16 @@ input,select{font:inherit;color:inherit;background:none;border:0;outline:none}
 .artist-header-bio{font-size:var(--fs-sm);color:var(--text-2);line-height:1.7;white-space:pre-wrap}
 .artist-header-meta{font-size:var(--fs-xs);color:var(--text-3);margin-top:8px}
 .artist-detail-head{padding:6px 0 10px}
-.artist-detail-hero{margin-bottom:10px}
-#artist-detail .list-header,#artist-detail .row{grid-template-columns:var(--row-cols,auto)}
-.artist-detail-hero .artist-header-avatar{width:96px;height:96px;font-size:var(--fs-2xl)}
+#artist-detail-hero{margin-bottom:10px}
+#artist-detail-hero .artist-header{padding-left:6px;padding-right:6px;margin-bottom:4px}
+#artist-detail-hero .artist-header-avatar{width:96px;height:96px;font-size:var(--fs-2xl)}
+#artist-detail-hero .artist-header-bio{
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3;overflow:hidden;
+  cursor:pointer;margin-top:2px}
+#artist-detail-hero .artist-header-bio.expanded{-webkit-line-clamp:unset;line-clamp:unset;display:block}
+.artist-bio-toggle{display:inline-block;margin-top:4px;font-size:var(--fs-xs);color:var(--accent);cursor:pointer}
+#artist-detail-hero .artist-header-avatar{position:relative;overflow:hidden}
+.artist-avatar-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:50%}
 
 .list-wrap{flex:1 1 0;min-height:0;overflow-y:auto;overflow-x:hidden;padding:0 28px 100px;
   transition:padding-right .24s cubic-bezier(.4,0,.2,1)}
@@ -378,7 +385,7 @@ input,select{font:inherit;color:inherit;background:none;border:0;outline:none}
   .topbar{flex-wrap:nowrap !important;padding:6px 8px !important;gap:5px !important;align-items:center}
   .topbar-title{display:none}
   body.simple-top .topbar{display:none !important}
-  .search-box{flex:1 1 auto !important;min-width:0;max-width:none;height:32px;order:0}
+  .search-box{flex:1 1 auto !important;min-width:0;max-width:min(210px,54vw);height:32px;order:0}
   .topbar-actions{flex:0 0 auto !important;order:1;gap:3px;min-width:0;
     display:grid;grid-template-columns:repeat(3,minmax(0,clamp(42px,11vw,64px)));overflow:hidden}
   .topbar-actions .select{width:100%;min-width:0;height:30px;font-size:var(--fs-2xs);
@@ -1982,16 +1989,35 @@ async function openArtistDetail(name){
   $('#artist-detail-songs').innerHTML = songs.length
     ? songRowsHTML(songs, 0)
     : '<div class="empty"><div class="empty-title">没有歌曲</div></div>';
-  // 头像
-  const img = new Image();
-  img.onload = function(){ const el=document.getElementById('adh-avatar'); if(el && _artistDetailName===name){ el.style.backgroundImage='url("/api/artist/image?name='+encodeURIComponent(name)+'")'; el.textContent=''; } };
-  img.src = '/api/artist/image?name=' + encodeURIComponent(name);
+  // 头像用 CSS background 直接加载（避免预加载超时）；加载成功后清掉首字占位
+  const avatarEl = document.getElementById('adh-avatar');
+  if (avatarEl){
+    const img = new Image();
+    img.alt = '';
+    img.className = 'artist-avatar-img';
+    img.onload = function(){ if (_artistDetailName===name && avatarEl.isConnected){ avatarEl.appendChild(img); } };
+    img.src = '/api/artist/image?name=' + encodeURIComponent(name);
+  }
   // 简介
   try {
     const r = await api('/api/artist/photo?name=' + encodeURIComponent(name));
     if (_artistDetailName !== name) return;
     const bio = document.getElementById('adh-bio');
-    if (bio) bio.textContent = (r && r.bio) ? r.bio : '暂无简介';
+    if (bio){
+      bio.textContent = (r && r.bio) ? r.bio : '暂无简介';
+      bio.classList.remove('expanded');
+      bio.onclick = function(){ bio.classList.toggle('expanded'); if (bio._toggle) bio._toggle.textContent = bio.classList.contains('expanded') ? '收起' : '展开全部'; };
+      // 简介明显很长时挂一个展开按钮（始终提供，短简介点了也无害）
+      if (!bio._toggle){
+        bio._toggle = document.createElement('span');
+        bio._toggle.className = 'artist-bio-toggle';
+        bio._toggle.textContent = '展开全部';
+        bio._toggle.onclick = function(e){ e.stopPropagation(); bio.click(); };
+        bio.parentNode.insertBefore(bio._toggle, bio.nextSibling);
+      }
+      bio._toggle.style.display = (r && r.bio && r.bio.length > 90) ? '' : 'none';
+      bio._toggle.textContent = '展开全部';
+    }
   } catch(e){
     const bio = document.getElementById('adh-bio');
     if (bio) bio.textContent = '简介加载失败';
