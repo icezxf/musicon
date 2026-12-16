@@ -148,10 +148,12 @@ input,select{font:inherit;color:inherit;background:none;border:0;outline:none}
 .artist-header-name{font-size:var(--fs-2xl);font-weight:600;margin-bottom:10px;letter-spacing:-.3px;line-height:1.3}
 .artist-header-bio{font-size:var(--fs-sm);color:var(--text-2);line-height:1.7;white-space:pre-wrap}
 .artist-header-meta{font-size:var(--fs-xs);color:var(--text-3);margin-top:8px}
-.artist-detail-head{padding:6px 0 10px}
+.artist-detail-head{padding:10px 0;display:flex;align-items:center;gap:10px;min-height:54px}
+.artist-detail-head #artist-detail-back{flex:0 0 auto;width:44px;height:44px;border-radius:50%;padding:0;font-size:1.4rem;line-height:1}
+.artist-detail-title{font-size:1rem;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #artist-detail-hero{margin-bottom:10px}
-#artist-detail-hero .artist-header{padding-left:6px;padding-right:6px;margin-bottom:4px}
-#artist-detail-hero .artist-header-avatar{width:96px;height:96px;font-size:var(--fs-2xl)}
+#artist-detail-hero .artist-header{padding:0 6px;margin-bottom:4px}
+#artist-detail-hero .artist-header-avatar{width:80px;height:80px;font-size:var(--fs-xl)}
 #artist-detail-hero .artist-header-bio{
   display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3;overflow:hidden;
   cursor:pointer;margin-top:2px}
@@ -882,7 +884,7 @@ body:not(.np-open) .list-wrap{padding-bottom:100px}
     </div>
 
     <div class="list-wrap" id="view-artists" style="display:none">
-      <div style="padding:10px 0;display:flex;align-items:center;gap:10px">
+      <div id="artists-toprow" style="padding:10px 0;display:flex;align-items:center;gap:10px">
         <b style="font-size:14px;flex-shrink:0">艺术家</b>
         <input id="artists-search" class="input" placeholder="搜索艺术家…" style="flex:1;min-width:0;max-width:280px;height:34px;padding:0 10px;background:var(--bg-2);border:1px solid var(--border);border-radius:var(--r);color:var(--text)">
         <div style="flex:1"></div>
@@ -890,7 +892,8 @@ body:not(.np-open) .list-wrap{padding-bottom:100px}
       </div>
       <div id="artist-detail" style="display:none">
         <div class="artist-detail-head">
-          <button class="btn-ghost" id="artist-detail-back" type="button" title="返回">‹ 返回艺术家</button>
+          <button class="btn-ghost" id="artist-detail-back" type="button" title="返回艺术家" aria-label="返回艺术家">‹</button>
+          <span class="artist-detail-title"></span>
         </div>
         <div id="artist-detail-hero"></div>
         <div class="list-header" id="artist-detail-listhead">
@@ -1972,17 +1975,16 @@ async function openArtistDetail(name){
   if (!name) return;
   _artistDetailName = name;
   $('#artists-body').style.display = 'none';
-  const head = $('#artists-body').previousElementSibling;
-  if (head) head.style.display = 'none';
+  $('#artists-toprow').style.display = 'none';
   const box = $('#artist-detail');
   box.style.display = '';
+  const dt = box.querySelector('.artist-detail-title'); if (dt) dt.textContent = name;
   // 歌曲
   const songs = (state.songs||[]).filter(s => splitArtists(combinedArtist(s)).includes(name));
   const hero = $('#artist-detail-hero');
   const initial = name.charAt(0).toUpperCase();
   hero.innerHTML = '<div class="artist-header">'
     + '<div class="artist-header-avatar" id="adh-avatar">' + esc(initial) + '</div>'
-    + '<div class="artist-header-name">' + esc(name) + '</div>'
     + '<div class="artist-header-meta">' + songs.length + ' 首歌曲</div>'
     + '<div class="artist-header-bio" id="adh-bio">加载中…</div>'
     + '</div>';
@@ -2027,9 +2029,8 @@ function closeArtistDetail(){
   _artistDetailName = null;
   $('#artist-detail').style.display = 'none';
   $('#artists-body').style.display = '';
-  const det = $('#artist-detail');
-  const head = det && det.previousElementSibling;
-  if (head) head.style.display = '';
+  const top = document.getElementById('artists-toprow');
+  if (top) top.style.display = '';
 }
 
 function renderUserSourceList(checked){
@@ -3282,9 +3283,7 @@ document.addEventListener('click', function(e){
     _artistDetailName = null;
     const d = document.getElementById('artist-detail'); if (d) d.style.display='none';
     const g = document.getElementById('artists-body'); if (g) g.style.display='';
-    // artists-body 的前一个兄弟是 detail 面板；搜索行要再往前一个
-    const det = document.getElementById('artist-detail');
-    const h = det && det.previousElementSibling; if (h) h.style.display='';
+    const top = document.getElementById('artists-toprow'); if (top) top.style.display='';
   }
 });
 // 详情内的播放按钮复用全局播放逻辑（事件委托到 detail-songs）
