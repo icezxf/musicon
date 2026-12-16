@@ -99,7 +99,7 @@ input,select{font:inherit;color:inherit;background:none;border:0;outline:none}
   transition:padding-right .24s cubic-bezier(.4,0,.2,1)}
 .topbar-title{font-size:var(--fs-xl);font-weight:600;letter-spacing:-.2px;flex-shrink:0;max-width:clamp(120px,28vw,320px);
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.search-box{flex:0 1 clamp(240px,30vw,440px);min-width:160px;max-width:440px;display:flex;align-items:center;gap:8px;
+.search-box{flex:0 1 clamp(120px,22vw,320px);min-width:96px;max-width:320px;display:flex;align-items:center;gap:8px;
   background:var(--bg-2);border:1px solid var(--border);border-radius:var(--r);
   padding:0 12px;height:38px;transition:border-color .15s}
 .search-box:focus-within{border-color:var(--accent);background:var(--bg-1)}
@@ -152,10 +152,10 @@ input,select{font:inherit;color:inherit;background:none;border:0;outline:none}
 .artist-detail-head #artist-detail-back{position:absolute;left:0;top:-6px;width:34px;height:34px;border-radius:50%;padding:0;font-size:1.15rem;line-height:1;background:rgba(10,14,20,.7);border:1px solid var(--border);opacity:.85}
 .artist-detail-head #artist-detail-back:hover{opacity:1}
 .artist-detail-title{font-size:1rem;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#artist-detail{position:relative}
+#artist-detail,#album-detail{position:relative}
 #artist-detail-hero{margin-bottom:10px}
-#artist-detail-hero .artist-header{padding:0 6px;margin-bottom:4px}
-#artist-detail-hero .artist-header-avatar{width:80px;height:80px;font-size:var(--fs-xl)}
+#artist-detail-hero .artist-header,#album-detail-hero .artist-header{padding:0 6px;margin-bottom:4px}
+#artist-detail-hero .artist-header-avatar,#album-detail-hero .artist-header-avatar{width:80px;height:80px;font-size:var(--fs-xl)}
 #artist-detail-hero .artist-header-bio{
   display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3;overflow:hidden;
   cursor:pointer;margin-top:2px}
@@ -390,7 +390,7 @@ input,select{font:inherit;color:inherit;background:none;border:0;outline:none}
   .topbar{flex-wrap:nowrap !important;padding:6px 8px !important;gap:5px !important;align-items:center}
   .topbar-title{display:none}
   body.simple-top .topbar{display:none !important}
-  .search-box{flex:1 1 auto !important;min-width:0;max-width:min(210px,54vw);height:32px;order:0}
+  .search-box{flex:1 1 auto !important;min-width:0;max-width:min(150px,40vw);height:32px;order:0}
   .topbar-actions{flex:0 0 auto !important;order:1;gap:3px;min-width:0;
     display:grid;grid-template-columns:repeat(3,minmax(0,clamp(42px,11vw,64px)));overflow:hidden}
   .topbar-actions .select{width:100%;min-width:0;height:30px;font-size:var(--fs-2xs);
@@ -843,7 +843,7 @@ body:not(.np-open) .list-wrap{padding-bottom:100px}
       <div class="topbar-title" id="view-title">全部歌曲</div>
       <div class="search-box" id="search-wrap">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-        <input id="search" placeholder="搜索标题、艺术家、专辑…" autocomplete="off">
+        <input id="search" placeholder="搜索歌曲…" autocomplete="off">
       </div>
       <div class="topbar-actions">
         <button class="btn-primary" id="btn-add-songs-to-playlist" style="display:none" title="向当前歌单添加歌曲">+ 添加歌曲</button>
@@ -909,11 +909,18 @@ body:not(.np-open) .list-wrap{padding-bottom:100px}
     </div>
 
     <div class="list-wrap" id="view-albums" style="display:none">
-      <div style="padding:10px 0;display:flex;align-items:center;gap:10px">
+      <div id="albums-toprow" style="padding:10px 0;display:flex;align-items:center;gap:10px">
         <b style="font-size:14px;flex-shrink:0">专辑</b>
         <input id="albums-search" class="input" placeholder="搜索专辑…" style="flex:1;min-width:0;max-width:280px;height:34px;padding:0 10px;background:var(--bg-2);border:1px solid var(--border);border-radius:var(--r);color:var(--text)">
         <div style="flex:1"></div>
         <span style="font-size:12px;color:var(--text-3)" id="albums-count-label"></span>
+      </div>
+      <div id="album-detail" style="display:none">
+        <div class="artist-detail-head">
+          <button class="btn-ghost" id="album-detail-back" type="button" title="返回专辑" aria-label="返回专辑">‹</button>
+        </div>
+        <div id="album-detail-hero"></div>
+        <div id="album-detail-songs"></div>
       </div>
       <div id="albums-body"><div class="skeleton"><div class="sk-row"></div><div class="sk-row"></div></div></div>
     </div>
@@ -949,9 +956,6 @@ body:not(.np-open) .list-wrap{padding-bottom:100px}
 
     <div class="list-wrap" id="view-settings" style="display:none">
       <div class="settings-page">
-        <div style="display:flex;gap:12px;margin-bottom:20px">
-          <button class="btn-ghost" id="btn-refresh-settings">刷新</button>
-        </div>
         <div id="settings-body"><div class="skeleton"><div class="sk-row"></div><div class="sk-row"></div><div class="sk-row"></div></div></div>
       </div>
     </div>
@@ -1990,6 +1994,36 @@ function renderUsers(){
 }
 
 let _artistDetailName = null;
+let _albumDetailKey = null;
+function openAlbumDetail(name, artist){
+  if (!name) return;
+  const key = name + '\u0000' + (artist||'');
+  _albumDetailKey = key;
+  $('#albums-body').style.display = 'none';
+  $('#albums-toprow').style.display = 'none';
+  const box = $('#album-detail'); box.style.display='';
+  const songs = (state.songs||[]).filter(s => (s.album||'')===name);
+  const rich = songs.find(s=>s.album_description) || songs[0] || {};
+  const year = rich.year||'', company = rich.company||'', desc = rich.album_description||'';
+  const cover = typeof coverUrlBig==='function' ? coverUrlBig(rich) : '';
+  const initial = (name||'?').charAt(0).toUpperCase();
+  const hero = $('#album-detail-hero');
+  hero.innerHTML = '<div class="artist-header">'
+    + '<div class="artist-header-avatar" id="alh-cover" style="border-radius:10px">'+(cover?'':esc(initial))+'</div>'
+    + '<div class="artist-header-meta">'+esc(artist||rich.album_artist||rich.artist||'')
+      +(year?' · '+year:'')+(company?' · '+esc(company):'')+' · '+songs.length+' 首</div>'
+    +(desc?'<div class="artist-header-bio">'+esc(desc)+'</div>':'')
+    +'</div>';
+  $('#album-detail-songs').innerHTML = songs.length ? songRowsHTML(songs,0) : '<div class="empty"><div class="empty-title">没有歌曲</div></div>';
+  if (cover){ const img=new Image(); img.onload=function(){const el=document.getElementById('alh-cover');if(el&&_albumDetailKey===key){el.style.backgroundImage='url("'+cover+'")';el.textContent='';}}; img.src=cover; }
+}
+function closeAlbumDetail(){
+  _albumDetailKey=null;
+  $('#album-detail').style.display='none';
+  $('#albums-body').style.display='';
+  $('#albums-toprow').style.display='';
+}
+
 async function openArtistDetail(name){
   if (!name) return;
   _artistDetailName = name;
@@ -3309,21 +3343,25 @@ if ($('#artist-detail-songs')) $('#artist-detail-songs').addEventListener('click
 });
 // 切换到别的视图时关闭详情
 const _origSwitch = switchMainView;
-switchMainView = function(name){ if (name !== 'artists' && _artistDetailName) closeArtistDetail(); return _origSwitch(name); };
+switchMainView = function(name){ if (name !== 'artists' && _artistDetailName) closeArtistDetail(); if (name !== 'albums' && _albumDetailKey) closeAlbumDetail(); return _origSwitch(name); };
 
 if ($('#albums-body')) $('#albums-body').addEventListener('click', function(e){
   var card = e.target.closest('.gcard');
   if (!card) return;
-  state.filterAlbum = card.dataset.album;
-  state.filterArtist = card.dataset.albumArtist || null;
-  state.view = 'all';
-  state.activePlaylistId = null;
-  state.selected.clear();
-  _lastArtistHeaderName = null;
-  switchMainView('songs');
-  renderSidebar(); setViewTitle();
-  $('#view-title').textContent = '专辑：' + state.filterAlbum;
-  applyFilter(); saveUIState();
+  openAlbumDetail(card.dataset.album, card.dataset.albumArtist);
+});
+document.addEventListener('click', function(e){
+  if (e.target.closest('#album-detail-back')){ e.stopPropagation(); closeAlbumDetail(); }
+});
+if ($('#album-detail-songs')) $('#album-detail-songs').addEventListener('click', function(e){
+  const pb=e.target.closest('.play-btn');
+  if (pb){
+    e.stopPropagation();
+    const name=(_albumDetailKey||'').split('\u0000')[0];
+    const list=(state.songs||[]).filter(s=>(s.album||'')===name);
+    const song=list.find(s=>s.id===pb.dataset.id);
+    if(song) startPlay(song,list);
+  }
 });
 
 $('#nav-tasks').addEventListener('click', () => switchMainView('tasks'));
@@ -3480,7 +3518,6 @@ $('#scan-submit').addEventListener('click', async function(){
 $('#scan-cancel').addEventListener('click', () => $('#scan-modal').classList.remove('show'));
 $('#scan-modal').addEventListener('click', e => { if (e.target.id === 'scan-modal') e.target.classList.remove('show'); });
 $('#btn-refresh-tasks').addEventListener('click', loadTasks);
-$('#btn-refresh-settings').addEventListener('click', loadSettings);
 
 $('#btn-new-user').addEventListener('click', () => openUserModal(null));
 $('#btn-refresh-users').addEventListener('click', async () => { await loadUsers(); renderUsers(); });
