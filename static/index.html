@@ -71,7 +71,7 @@ input,select{font:inherit;color:inherit;background:none;border:0;outline:none}
 .nav-item .nav-label{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .nav-item .nav-count{font-size:11px;color:var(--text-3);background:var(--bg-3);
   padding:2px 7px;border-radius:10px;font-variant-numeric:tabular-nums}
-.nav-item.active .nav-count{background:var(--accent);color:#fff}
+.nav-item.active .nav-count{background:var(--accent);color:var(--on-accent)}
 .nav-item.ro .nav-label::after{content:"只读";font-size:10px;color:var(--warn);margin-left:6px;
   padding:1px 5px;border-radius:3px;background:rgba(245,158,11,0.12);vertical-align:middle}
 .nav-playlists{flex:1;overflow-y:auto;padding-bottom:20px}
@@ -82,7 +82,7 @@ input,select{font:inherit;color:inherit;background:none;border:0;outline:none}
 .nav-item .pl-del:hover{background:rgba(239,68,68,.15);color:var(--danger)}
 .nav-item .pl-owner{font-size:10px;color:var(--text-3);margin-left:2px}
 .nav-user{display:flex;align-items:center;gap:8px;padding:10px 14px;border-top:1px solid var(--border);background:var(--bg-1)}
-.nav-user-avatar{width:28px;height:28px;border-radius:50%;background:linear-gradient(135deg,var(--accent),#0ea5e9);
+.nav-user-avatar{width:28px;height:28px;border-radius:50%;background:linear-gradient(135deg,#0369a1,#075985);
   display:flex;align-items:center;justify-content:center;color:#fff;font-size:13px;font-weight:600;flex-shrink:0}
 .nav-user-info{flex:1;min-width:0}
 .nav-user-name{font-size:13px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -120,11 +120,11 @@ input,select{font:inherit;color:inherit;background:none;border:0;outline:none}
 .btn-ghost:hover{background:var(--bg-2);color:var(--text)}
 .btn-ghost:disabled{opacity:.4;cursor:not-allowed}
 .btn-primary{padding:9px 18px;border-radius:var(--r-sm);background:var(--accent);
-  color:#fff;font-weight:500;font-size:13.5px;transition:color var(--dur-1) var(--ease-out),border-color var(--dur-1) var(--ease-out),background-color var(--dur-1) var(--ease-out),opacity var(--dur-1) var(--ease-out)}
+  color:var(--on-accent);font-weight:500;font-size:13.5px;transition:color var(--dur-1) var(--ease-out),border-color var(--dur-1) var(--ease-out),background-color var(--dur-1) var(--ease-out),opacity var(--dur-1) var(--ease-out)}
 .btn-primary:hover{background:var(--accent-h)}
 .btn-primary:disabled{opacity:.4;cursor:not-allowed}
 .btn-danger{padding:9px 18px;border-radius:var(--r-sm);background:var(--danger);
-  color:#fff;font-weight:500;font-size:13.5px;transition:color var(--dur-1) var(--ease-out),border-color var(--dur-1) var(--ease-out),background-color var(--dur-1) var(--ease-out),opacity var(--dur-1) var(--ease-out)}
+  color:var(--on-danger);font-weight:500;font-size:13.5px;transition:color var(--dur-1) var(--ease-out),border-color var(--dur-1) var(--ease-out),background-color var(--dur-1) var(--ease-out),opacity var(--dur-1) var(--ease-out)}
 .btn-danger:hover{background:var(--danger-h)}
 .artist-link,.album-link{color:inherit;text-decoration:none;transition:color var(--dur-1) var(--ease-out);cursor:pointer;
   background:none;border:0;padding:2px 0;font:inherit;min-height:44px;vertical-align:middle}
@@ -136,7 +136,7 @@ input,select{font:inherit;color:inherit;background:none;border:0;outline:none}
 .artist-header{padding:20px 12px 24px;border-bottom:1px solid var(--border);margin-bottom:8px}
 .artist-header::after{content:"";display:table;clear:both}
 .artist-header-avatar{float:left;width:120px;height:120px;border-radius:50%;
-  background:linear-gradient(135deg,var(--accent),#0ea5e9);
+  background:linear-gradient(135deg,#0369a1,#075985);
   display:flex;align-items:center;justify-content:center;font-size:48px;font-weight:700;color:#fff;
   overflow:hidden;background-size:cover;background-position:center;background-repeat:no-repeat;
   margin-right:20px;margin-bottom:8px}
@@ -149,15 +149,15 @@ input,select{font:inherit;color:inherit;background:none;border:0;outline:none}
 .pager{display:flex;align-items:center;gap:4px}
 .pager button{min-width:30px;height:28px;padding:0 8px;border-radius:6px;background:var(--bg-2);border:1px solid var(--border);color:var(--text-2);font-size:12px;transition:color var(--dur-1) var(--ease-out),border-color var(--dur-1) var(--ease-out),background-color var(--dur-1) var(--ease-out),opacity var(--dur-1) var(--ease-out);cursor:pointer}
 .pager button:hover:not(:disabled){background:var(--bg-3);color:var(--text);border-color:var(--border-2)}
-.pager button.active{background:var(--accent);color:#fff;border-color:var(--accent)}
+.pager button.active{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
 .pager button:disabled{opacity:.35;cursor:not-allowed}
 .pager .pg-info{color:var(--text-3);font-size:12px;margin-left:8px;white-space:nowrap}
 .col-play{display:flex;align-items:center;justify-content:center}
 .play-btn{width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:transparent;color:var(--text-2);cursor:pointer;transition:color var(--dur-1) var(--ease-out),border-color var(--dur-1) var(--ease-out),background-color var(--dur-1) var(--ease-out),opacity var(--dur-1) var(--ease-out);border:0;padding:0}
-.play-btn:hover{background:var(--accent);color:#fff;transform:scale(1.05)}
+.play-btn:hover{background:var(--accent);color:var(--on-accent);transform:scale(1.05)}
 .play-btn svg{width:14px;height:14px;margin-left:2px}
 .play-btn .icon-pause{display:none;margin-left:0}
-.play-btn.playing{background:var(--accent);color:#fff}
+.play-btn.playing{background:var(--accent);color:var(--on-accent)}
 .play-btn.playing .icon-play{display:none}
 .play-btn.playing .icon-pause{display:block}
 .row.playing .col-title-text{color:var(--accent-h)}
@@ -173,7 +173,7 @@ input,select{font:inherit;color:inherit;background:none;border:0;outline:none}
   align-items:center;cursor:pointer;user-select:none;transition:background .1s}
 .row:hover{background:var(--bg-1)}
 .row.selected{background:var(--accent-soft)}
-.row.selected:hover{background:rgba(99,102,241,0.2)}
+.row.selected:hover{background:rgba(56,189,248,0.2)}
 .col-chk{display:flex;align-items:center;justify-content:center}
 .ck{width:17px;height:17px;border-radius:5px;border:1.5px solid var(--border-2);
   background:var(--bg-2);display:flex;align-items:center;justify-content:center;
@@ -208,7 +208,7 @@ input,select{font:inherit;color:inherit;background:none;border:0;outline:none}
   border:1px solid var(--border-2);border-radius:var(--r-lg);
   padding:10px 12px 10px 20px;box-shadow:0 10px 40px rgba(0,0,0,.5);
   opacity:0;pointer-events:none;
-  transition:left .24s cubic-bezier(.4,0,.2,1),opacity .22s,transform .22s cubic-bezier(.34,1.2,.64,1);
+  transition:left .24s cubic-bezier(.4,0,.2,1),opacity .22s,transform .22s cubic-bezier(.2,.7,.3,1);
   z-index:20;max-width:calc(100% - 60px)}
 .actionbar.show{opacity:1;transform:translateX(-50%) translateY(0);pointer-events:auto}
 .actionbar-info{font-size:13px;color:var(--text-2);white-space:nowrap}
@@ -300,7 +300,7 @@ input,select{font:inherit;color:inherit;background:none;border:0;outline:none}
 .user-card{background:var(--bg-1);border:1px solid var(--border);border-radius:var(--r);
   padding:14px 16px;margin-bottom:10px}
 .user-card-head{display:flex;align-items:center;gap:10px;margin-bottom:10px}
-.user-avatar{width:36px;height:36px;border-radius:50%;background:linear-gradient(135deg,var(--accent),#0ea5e9);
+.user-avatar{width:36px;height:36px;border-radius:50%;background:linear-gradient(135deg,#0369a1,#075985);
   display:flex;align-items:center;justify-content:center;color:#fff;font-size:15px;font-weight:600;flex-shrink:0}
 .user-info{flex:1;min-width:0}
 .user-name{font-weight:500;font-size:14px;display:flex;align-items:center;gap:8px}
@@ -529,11 +529,11 @@ body.queue-open .np-body{padding-right:calc(60px + var(--queue-w))}
   -webkit-mask-image:linear-gradient(to bottom,transparent 0%,black 20%,black 80%,transparent 100%)}
 .np-lyrics::-webkit-scrollbar{width:0}
 .np-lyric-line{padding:10px 20px;font-size:16px;line-height:1.55;
-  color:var(--text-3);transition:all .3s ease;cursor:pointer;
+  color:var(--text-3);transition:color .3s ease,font-size .3s ease;cursor:pointer;
   text-align:center;border-radius:8px}
 .np-lyric-line:hover{color:var(--text-2)}
 .np-lyric-line.active{color:var(--text);font-size:19px;font-weight:600;
-  text-shadow:0 0 24px rgba(99,102,241,0.4)}
+  text-shadow:0 1px 2px rgba(0,0,0,.4)}
 .np-empty{display:flex;flex-direction:column;align-items:center;
   justify-content:center;color:var(--text-3);font-size:14px;
   height:100%;gap:10px;padding-top:45%}
@@ -549,16 +549,17 @@ body.queue-open .np-bottom{padding-right:calc(60px + var(--queue-w))}
   background:rgba(255,255,255,0.1);border-radius:2px;appearance:none;outline:none;cursor:pointer}
 .np-progress input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;
   width:14px;height:14px;border-radius:50%;background:var(--accent);
-  cursor:pointer;transition:transform .12s;box-shadow:0 0 0 4px rgba(99,102,241,0.15)}
+  cursor:pointer;transition:transform .12s;box-shadow:0 0 0 4px rgba(56,189,248,0.15)}
 .np-progress input[type=range]::-webkit-slider-thumb:hover{transform:scale(1.2)}
 .np-controls{display:flex;align-items:center;justify-content:center;gap:24px}
 .np-controls button{width:46px;height:46px;border-radius:50%;
   display:flex;align-items:center;justify-content:center;
   color:var(--text-2);transition:color var(--dur-1) var(--ease-out),border-color var(--dur-1) var(--ease-out),background-color var(--dur-1) var(--ease-out),opacity var(--dur-1) var(--ease-out)}
 .np-controls button:hover{background:rgba(255,255,255,0.08);color:var(--text)}
+.np-controls button:hover .np-play-icon,.np-controls button:hover svg{color:inherit}
 .np-controls button svg{width:22px;height:22px}
-.np-controls .np-play{width:64px;height:64px;background:var(--accent);color:#fff;
-  box-shadow:0 8px 24px rgba(99,102,241,0.4)}
+.np-controls .np-play{width:64px;height:64px;background:var(--accent);color:var(--on-accent);
+  box-shadow:0 8px 24px rgba(0,0,0,.4)}
 .np-controls .np-play:hover{background:var(--accent-h);transform:scale(1.06)}
 .np-controls .np-play svg{width:28px;height:28px}
 .np-extra{display:flex;gap:14px;justify-content:center;margin-top:2px}
@@ -566,7 +567,7 @@ body.queue-open .np-bottom{padding-right:calc(60px + var(--queue-w))}
   display:flex;align-items:center;justify-content:center;
   color:var(--text-3);transition:color var(--dur-1) var(--ease-out),border-color var(--dur-1) var(--ease-out),background-color var(--dur-1) var(--ease-out),opacity var(--dur-1) var(--ease-out)}
 .np-extra button:hover{background:rgba(255,255,255,0.08);color:var(--text)}
-.np-extra button.active{color:var(--accent-h);background:rgba(99,102,241,0.12)}
+.np-extra button.active{color:var(--accent-h);background:rgba(56,189,248,0.12)}
 .np-extra button svg{width:18px;height:18px}
 #np-mode svg{display:none}
 #np-mode[data-mode="sequential"] .icon-mode-seq{display:block}
@@ -608,7 +609,7 @@ body.queue-open .np-bottom{padding-right:calc(60px + var(--queue-w))}
 }
 
 /* ===== 无障碍与动效兜底（audit: P0/P2） ===== */
-.skip-link{position:fixed;left:var(--sp-3);top:-60px;z-index:var(--z-skip);background:var(--accent);
+.skip-link{position:fixed;left:var(--sp-3);top:-60px;z-index:var(--z-skip);background:var(--accent);color:var(--on-accent);
   color:#04121a;padding:10px 16px;border-radius:var(--r-sm);font-weight:600;text-decoration:none;
   transition:top var(--dur-2) var(--ease-out)}
 .skip-link:focus{top:var(--sp-3)}
@@ -711,22 +712,22 @@ body.queue-open .np-bottom{padding-right:calc(60px + var(--queue-w))}
 
   <main class="main">
     <header class="topbar">
-      <button class="icon-btn" id="btn-menu" style="display:none">
+      <button class="icon-btn" id="btn-menu" aria-label="打开菜单" title="菜单" style="display:none">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
       </button>
       <div class="topbar-title" id="view-title">全部歌曲</div>
       <div class="search-box" id="search-wrap">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-        <input id="search" placeholder="搜索标题、艺术家、专辑…" autocomplete="off">
+        <input id="search" aria-label="搜索歌曲" placeholder="搜索标题、艺术家、专辑…" autocomplete="off">
       </div>
       <div class="topbar-actions">
         <button class="btn-ghost" id="btn-online-search" title="在线搜索并导入歌曲" style="height:38px;display:none">
           <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:4px"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>在线
         </button>
         <button class="btn-primary" id="btn-add-songs-to-playlist" style="display:none" title="向当前歌单添加歌曲">+ 添加歌曲</button>
-        <select class="select" id="f-source"><option value="">全部音源</option></select>
-        <select class="select" id="f-format"><option value="">全部格式</option></select>
-        <select class="select" id="page-size">
+        <select class="select" id="f-source" aria-label="按音源筛选"><option value="">全部音源</option></select>
+        <select class="select" id="f-format" aria-label="按格式筛选"><option value="">全部格式</option></select>
+        <select class="select" id="page-size" aria-label="每页条数">
           <option value="20">每页 20</option>
           <option value="50" selected>每页 50</option>
           <option value="100">每页 100</option>
@@ -760,7 +761,7 @@ body.queue-open .np-bottom{padding-right:calc(60px + var(--queue-w))}
 
     <div class="list-wrap" id="view-artists" style="display:none">
       <div style="padding:16px 0 8px;display:flex;align-items:center;gap:12px">
-        <input id="artists-search" class="input" placeholder="搜索艺术家…" style="width:280px;height:36px;padding:0 12px;background:var(--bg-2);border:1px solid var(--border);border-radius:var(--r);color:var(--text)">
+        <input id="artists-search" class="input" aria-label="搜索艺术家" placeholder="搜索艺术家…" style="width:280px;height:36px;padding:0 12px;background:var(--bg-2);border:1px solid var(--border);border-radius:var(--r);color:var(--text)">
         <div style="flex:1"></div>
         <span style="font-size:12px;color:var(--text-3)" id="artists-count-label"></span>
       </div>
@@ -769,7 +770,7 @@ body.queue-open .np-bottom{padding-right:calc(60px + var(--queue-w))}
 
     <div class="list-wrap" id="view-albums" style="display:none">
       <div style="padding:16px 0 8px;display:flex;align-items:center;gap:12px">
-        <input id="albums-search" class="input" placeholder="搜索专辑…" style="width:280px;height:36px;padding:0 12px;background:var(--bg-2);border:1px solid var(--border);border-radius:var(--r);color:var(--text)">
+        <input id="albums-search" class="input" aria-label="搜索专辑" placeholder="搜索专辑…" style="width:280px;height:36px;padding:0 12px;background:var(--bg-2);border:1px solid var(--border);border-radius:var(--r);color:var(--text)">
         <div style="flex:1"></div>
         <span style="font-size:12px;color:var(--text-3)" id="albums-count-label"></span>
       </div>
@@ -805,7 +806,7 @@ body.queue-open .np-bottom{padding-right:calc(60px + var(--queue-w))}
 
     <div class="actionbar" id="actionbar">
       <div class="actionbar-info">已选 <b id="ab-cnt">0</b> 首</div>
-      <select id="ab-playlist-select" style="height:34px;padding:0 32px 0 10px;background:#0d1016;border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:13px;cursor:pointer;appearance:none;-webkit-appearance:none;background-image:url(&quot;data:image/svg+xml;utf8,<svg xmlns=&#39;http://www.w3.org/2000/svg&#39; width=&#39;12&#39; height=&#39;12&#39; viewBox=&#39;0 0 24 24&#39; fill=&#39;none&#39; stroke=&#39;%239ba3b0&#39; stroke-width=&#39;2.5&#39; stroke-linecap=&#39;round&#39; stroke-linejoin=&#39;round&#39;><polyline points=&#39;6 9 12 15 18 9&#39;/></svg>&quot;);background-repeat:no-repeat;background-position:right 8px center">
+      <select id="ab-playlist-select" aria-label="选择目标歌单" style="height:34px;padding:0 32px 0 10px;background:#0d1016;border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:13px;cursor:pointer;appearance:none;-webkit-appearance:none;background-image:url(&quot;data:image/svg+xml;utf8,<svg xmlns=&#39;http://www.w3.org/2000/svg&#39; width=&#39;12&#39; height=&#39;12&#39; viewBox=&#39;0 0 24 24&#39; fill=&#39;none&#39; stroke=&#39;%239ba3b0&#39; stroke-width=&#39;2.5&#39; stroke-linecap=&#39;round&#39; stroke-linejoin=&#39;round&#39;><polyline points=&#39;6 9 12 15 18 9&#39;/></svg>&quot;);background-repeat:no-repeat;background-position:right 8px center">
         <option value="">选择歌单…</option>
       </select>
       <div class="actionbar-btns">
@@ -817,7 +818,7 @@ body.queue-open .np-bottom{padding-right:calc(60px + var(--queue-w))}
 
     <div class="player" id="player-bar">
       <div class="player-info">
-        <img class="player-cover" id="pl-cover" alt="" onerror="this.style.visibility='hidden'">
+        <img class="player-cover" id="pl-cover" alt="" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==" onerror="this.style.visibility='hidden'">
         <div class="player-meta" id="pl-meta">
           <div class="player-title" id="pl-title">未播放</div>
           <div class="player-artist" id="pl-artist">—</div>
@@ -837,7 +838,7 @@ body.queue-open .np-bottom{padding-right:calc(60px + var(--queue-w))}
       </div>
       <div class="player-progress">
         <span id="pl-cur">0:00</span>
-        <input type="range" id="pl-seek" min="0" max="100" value="0">
+        <input type="range" id="pl-seek" aria-label="播放进度" min="0" max="100" value="0">
         <span id="pl-dur">0:00</span>
       </div>
       <div class="player-right">
@@ -938,7 +939,7 @@ body.queue-open .np-bottom{padding-right:calc(60px + var(--queue-w))}
   <div class="modal" style="width:min(600px,92vw)">
     <div class="modal-title">新建扫描任务</div>
     <div class="lbl">音源</div>
-    <select id="scan-source" class="select" style="width:100%;margin-bottom:12px;height:36px">
+    <select id="scan-source" class="select" aria-label="选择扫描音源" style="width:100%;margin-bottom:12px;height:36px">
       <option value="">— 选择音源 —</option>
     </select>
     <div class="lbl">音源包含的路径</div>
@@ -956,8 +957,8 @@ body.queue-open .np-bottom{padding-right:calc(60px + var(--queue-w))}
   <div class="modal">
     <div class="modal-title">在线搜索歌曲</div>
     <div class="online-header">
-      <input class="input" id="online-keyword" placeholder="输入歌名 / 歌手 / 专辑…" autocomplete="off">
-      <select class="select" id="online-source" style="width:110px">
+      <input class="input" id="online-keyword" aria-label="在线搜索关键词" placeholder="输入歌名 / 歌手 / 专辑…" autocomplete="off">
+      <select class="select" id="online-source" aria-label="在线搜索音源" style="width:110px">
         <option value="wy">网易云</option>
         <option value="tx">QQ音乐</option>
         <option value="kg">酷狗</option>
@@ -983,7 +984,7 @@ body.queue-open .np-bottom{padding-right:calc(60px + var(--queue-w))}
   <div class="queue-header">
     <div class="queue-title">播放队列</div>
     <div class="queue-sub" id="queue-sub">0 首</div>
-    <button class="icon-btn" id="btn-close-queue">
+    <button class="icon-btn" id="btn-close-queue" aria-label="关闭播放队列" title="关闭队列">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
     </button>
   </div>
@@ -1002,7 +1003,7 @@ body.queue-open .np-bottom{padding-right:calc(60px + var(--queue-w))}
   <div class="np-body">
     <div class="np-left">
       <div class="np-cover-wrap">
-        <img id="np-cover" alt="" style="display:none">
+        <img id="np-cover" alt="" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==" style="display:none">
         <div class="np-cover-fallback" id="np-cover-fallback">♪</div>
       </div>
       <div class="np-meta">
@@ -1019,18 +1020,18 @@ body.queue-open .np-bottom{padding-right:calc(60px + var(--queue-w))}
   <div class="np-bottom">
     <div class="np-progress">
       <span id="np-cur">0:00</span>
-      <input type="range" id="np-seek" min="0" max="100" value="0">
+      <input type="range" id="np-seek" aria-label="播放进度" min="0" max="100" value="0">
       <span id="np-dur">0:00</span>
     </div>
     <div class="np-controls">
-      <button id="np-prev" title="上一首">
+      <button id="np-prev" aria-label="上一首" title="上一首">
         <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>
       </button>
-      <button id="np-play" class="np-play" title="播放/暂停">
+      <button id="np-play" class="np-play" aria-label="播放或暂停" title="播放/暂停">
         <svg viewBox="0 0 24 24" fill="currentColor" id="np-icon-play"><polygon points="6 4 20 12 6 20"/></svg>
         <svg viewBox="0 0 24 24" fill="currentColor" id="np-icon-pause" style="display:none"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
       </button>
-      <button id="np-next" title="下一首">
+      <button id="np-next" aria-label="下一首" title="下一首">
         <svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg>
       </button>
     </div>
@@ -1051,8 +1052,17 @@ body.queue-open .np-bottom{padding-right:calc(60px + var(--queue-w))}
 <audio id="player"></audio>
 <div class="toast" id="toast"></div>
 
-<script src="qrcode.min.js"></script>
+
 <script>
+window.__loadQrcode = () => new Promise((resolve, reject) => {
+  if (window.QRCode) return resolve(window.QRCode);
+  const s = document.createElement('script');
+  s.src = 'qrcode.min.js';
+  s.onload = () => resolve(window.QRCode);
+  s.onerror = reject;
+  document.head.appendChild(s);
+});
+</script>
 (function(){
 'use strict';
 const $ = s => document.querySelector(s);
@@ -1088,9 +1098,9 @@ function showLoginModal(){
     m.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.72);display:flex;align-items:center;justify-content:center';
     m.innerHTML = '<div style="background:#181c22;border:1px solid rgba(255,255,255,.1);border-radius:14px;padding:28px;width:min(380px,90vw);box-shadow:0 20px 60px rgba(0,0,0,.6)">'
       + '<div style="font-size:17px;font-weight:600;margin-bottom:20px;color:#e8eaee">登录 MusicOn</div>'
-      + '<input id="login-user" placeholder="用户名" style="width:100%;height:40px;padding:0 12px;background:#0d1016;border:1px solid rgba(255,255,255,.1);border-radius:8px;color:#e8eaee;font-size:14px;margin-bottom:12px;outline:none;box-sizing:border-box">'
-      + '<input id="login-pass" type="password" placeholder="密码" style="width:100%;height:40px;padding:0 12px;background:#0d1016;border:1px solid rgba(255,255,255,.1);border-radius:8px;color:#e8eaee;font-size:14px;margin-bottom:16px;outline:none;box-sizing:border-box">'
-      + '<button id="login-btn" style="width:100%;height:40px;background:#6366f1;color:#fff;border:0;border-radius:8px;font-size:14px;cursor:pointer;font-weight:500">登录</button>'
+      + '<input id="login-user" aria-label="用户名" placeholder="用户名" style="width:100%;height:40px;padding:0 12px;background:#0d1016;border:1px solid rgba(255,255,255,.1);border-radius:8px;color:#e8eaee;font-size:14px;margin-bottom:12px;outline:none;box-sizing:border-box">'
+      + '<input id="login-pass" type="password" aria-label="密码" placeholder="密码" style="width:100%;height:40px;padding:0 12px;background:#0d1016;border:1px solid rgba(255,255,255,.1);border-radius:8px;color:#e8eaee;font-size:14px;margin-bottom:16px;outline:none;box-sizing:border-box">'
+      + '<button id="login-btn" style="width:100%;height:40px;background:var(--accent);color:var(--on-accent);border:0;border-radius:8px;font-size:14px;cursor:pointer;font-weight:500">登录</button>'
       + '<div id="login-err" style="color:#ef4444;font-size:13px;margin-top:12px;min-height:18px"></div>'
       + '</div>';
     document.body.appendChild(m);
@@ -2033,8 +2043,8 @@ async function open139QR(idx){
     box.innerHTML = '<div class="hint mono" style="word-break:break-all">' + esc(text) + '</div>'
       + '<div class="hint">请用移动云盘 App 扫码，或复制链接在手机打开</div>';
   }
-  function renderQr(text){
-    const Q = window.QRCode;
+  async function renderQr(text){
+    const Q = await window.__loadQrcode();
     if (Q && typeof Q.toString === 'function'){
       Q.toString(text, { type:'svg', margin:1, width:210, errorCorrectionLevel:'M' }, function(err, svg){
         if (err || !svg){ showLink(text); return; }
@@ -2252,11 +2262,11 @@ function renderEditingPaths(){
     return '<div class="path-row" data-idx="' + i + '">'
       + '<div class="field" style="flex:0 0 140px">'
       +   '<div class="lbl">Provider' + (broken ? ' <span style="color:var(--danger)">⚠</span>' : '') + '</div>'
-      +   '<select data-field="provider_id"' + (broken ? ' style="border-color:var(--danger)"' : '') + '>' + opts + '</select>'
+      +   '<select data-field="provider_id" aria-label="存储服务提供方"' + (broken ? ' style="border-color:var(--danger)"' : '') + '>' + opts + '</select>'
       + '</div>'
       + '<div class="field">'
       +   '<div class="lbl">目录路径</div>'
-      +   '<input type="text" data-field="path" value="' + esc(sp.path || '') + '" placeholder="/路径">'
+      +   '<input type="text" data-field="path" aria-label="目录路径" value="' + esc(sp.path || '') + '" placeholder="/路径">'
       + '</div>'
       + '<button class="btn-ghost path-browse" data-idx="' + i + '" style="height:32px">浏览</button>'
       + '<button class="btn-ghost path-del" data-idx="' + i + '" style="height:32px">✕</button>'
@@ -2465,10 +2475,10 @@ function renderFormSection(title, fields, sectionId){
         const sel = String(o.value || '') === String(f.value == null ? '' : f.value) ? ' selected' : '';
         return '<option value="' + esc(o.value) + '"' + sel + '>' + esc(o.label) + '</option>';
       }).join('');
-      input = '<select class="select" data-key="' + esc(key) + '">' + opts + '</select>';
+      input = '<select class="select" data-key="' + esc(key) + '" aria-label="' + esc(f.label || key) + '">' + opts + '</select>';
     } else {
       const t = f.type === 'password' ? 'password' : 'text';
-      input = '<input class="input" type="' + t + '" data-key="' + esc(key) + '" value="' + esc(f.value == null ? '' : f.value) + '" placeholder="' + esc(f.placeholder || '') + '">';
+      input = '<input class="input" type="' + t + '" aria-label="' + esc(f.label || key) + '" data-key="' + esc(key) + '" value="' + esc(f.value == null ? '' : f.value) + '" placeholder="' + esc(f.placeholder || '') + '">';
     }
     return '<label><div class="lbl">' + esc(f.label) + '</div>' + input + '</label>';
   }).join('');
